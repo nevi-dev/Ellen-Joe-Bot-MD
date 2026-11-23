@@ -1,4 +1,5 @@
 import db from '#db';
+import { ensureEconomy } from '#services/economy.js';
 
 const pending = new Map();
 
@@ -6,7 +7,9 @@ export default {
   command: ['math', 'mates'],
   category: 'economy',
   description: 'Mini juego de matemáticas.',
-  run: async ({ msg, usedPrefix, command, args, text, settings }) => {
+  run: async ({ msg, usedPrefix, command, args, text, settings, chat }) => {
+    const deny = ensureEconomy(chat, usedPrefix);
+    if (deny) return msg.reply(deny);
     const cur = settings?.currency || 'deniques';
     const key = `${msg.chat}:${msg.sender}`;
     const wait = pending.get(key);

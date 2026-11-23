@@ -1,11 +1,14 @@
 import db from '#db';
+import { ensureEconomy, currencyOf } from '#services/economy.js';
 
 export default {
   command: ['invoke', 'ritual', 'invocar'],
   category: 'economy',
   description: 'Ritual de deniques.',
-  run: async ({ msg, settings }) => {
-    const cur = settings?.currency || 'deniques';
+  run: async ({ msg, settings, chat, usedPrefix }) => {
+    const deny = ensureEconomy(chat, usedPrefix);
+    if (deny) return msg.reply(deny);
+    const cur = currencyOf(settings);
     const cu = db.getChatUser(msg.chat, msg.sender);
     const cd = 60 * 60 * 1000;
     if (Date.now() - (cu.lastinvoke || 0) < cd) {
