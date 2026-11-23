@@ -13,6 +13,29 @@ const LEGACY_PREFIXES = [
   'app-state-sync-version-',
 ];
 
+const ARCHIVE_PREFIXES = ['device-list-', 'lid-mapping-', 'identity-', 'tctoken-'];
+
+function archiveLegacyFiles(dir) {
+  const target = path.join(path.dirname(dir), 'legacy', path.basename(dir));
+  let moved = 0;
+  try {
+    for (const file of fs.readdirSync(dir)) {
+      if (!ARCHIVE_PREFIXES.some((p) => file.startsWith(p))) continue;
+      try {
+        fs.mkdirSync(target, { recursive: true });
+        fs.renameSync(path.join(dir, file), path.join(target, file));
+        moved++;
+      } catch (e) {
+        logError('debug', 'sqliteAuth:archive:file', e, { file });
+      }
+    }
+  } catch (e) {
+    logError('warn', 'sqliteAuth:archive', e, { dir });
+  }
+  if (moved) logError('warn', 'sqliteAuth:archive', `archivados ${moved} archivos legacy`, { dir, target });
+  return moved;
+}
+
 function purgeLegacyFiles(dir) {
   if (!fs.existsSync(dir)) return;
   try {
@@ -97,7 +120,10 @@ export function useSQLiteAuthState(sessionDir, options = {}) {
 
   migrateLegacyCredsTable(authDb, writeData);
   importMultifileIfNeeded(sessionDir, readData, writeData);
-  if (cleanOldFiles) purgeLegacyFiles(sessionDir);
+  if (cleanOldFiles) {
+    purgeLegacyFiles(sessionDir);
+    archiveLegacyFiles(sessionDir);
+  }
 
   let creds = readData('creds') || initAuthCreds();
   if (creds.me?.id && !creds.registered) {
