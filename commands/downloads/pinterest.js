@@ -15,7 +15,7 @@ function extractUrl(json) {
     const first = list[0];
     if (!first) return '';
     if (typeof first === 'string') return first;
-    return pickMediaUrl(first) || first.url || first.image || first.descarga || first.thumbnail || first.img || '';
+    return pickMediaUrl(first) || first.hd || first.url || first.image || first.descarga || first.thumbnail || first.img || '';
   }
   return pickMediaUrl(list) || list?.url || list?.image || '';
 }
@@ -29,6 +29,11 @@ export default {
     await msg.react('⏳');
     const apis = globalThis.APIs || {};
     const chains = [];
+    if (apis.alyacore?.url) {
+      chains.push(
+        `${apis.alyacore.url}/search/pinterest?query=${encodeURIComponent(text)}&key=${encodeURIComponent(apis.alyacore.key || '')}`,
+      );
+    }
     if (apis.delirius?.url) {
       chains.push(`${apis.delirius.url}/search/pinterest?text=${encodeURIComponent(text)}`);
     }

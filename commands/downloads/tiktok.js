@@ -52,6 +52,11 @@ export default {
       lastErr = `ellen: ${e.message}`;
     }
     const chains = [];
+    if (apis.alyacore?.url) {
+      chains.push(
+        `${apis.alyacore.url}/dl/tiktok?url=${encodeURIComponent(text)}&key=${encodeURIComponent(apis.alyacore.key || '')}`,
+      );
+    }
     if (apis.delirius?.url) chains.push(`${apis.delirius.url}/download/tiktok?url=${encodeURIComponent(text)}`);
     if (apis.zenzxz?.url) chains.push(`${apis.zenzxz.url}/download/tiktok?url=${encodeURIComponent(text)}`);
     let json = null;

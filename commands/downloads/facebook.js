@@ -24,6 +24,16 @@ async function ellenFb(url) {
 function fallbackFb(url) {
   const apis = globalThis.APIs || {};
   const tries = [];
+  if (apis.alyacore?.url) {
+    tries.push(async () => {
+      const res = await fetch(
+        `${apis.alyacore.url}/dl/facebook?url=${encodeURIComponent(url)}&key=${encodeURIComponent(apis.alyacore.key || '')}`,
+      );
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) throw new Error('HTML');
+      return res.json();
+    });
+  }
   if (apis.delirius?.url) {
     tries.push(async () => {
       const res = await fetch(`${apis.delirius.url}/download/facebook?url=${encodeURIComponent(url)}`);

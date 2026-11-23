@@ -57,6 +57,14 @@ async function ellenVideo(url) {
 function fallbackVideoSources(url) {
   const apis = globalThis.APIs || {};
   const out = [];
+  if (apis.alyacore?.url) {
+    out.push(async () => {
+      const j = await readJson(
+        `${apis.alyacore.url}/dl/ytmp4v2?url=${encodeURIComponent(url)}&key=${encodeURIComponent(apis.alyacore.key || '')}`,
+      );
+      return firstUrl(j);
+    });
+  }
   if (apis.lempi?.url) {
     out.push(async () => {
       const j = await readJson(`${apis.lempi.url}/dl/ytv?url=${encodeURIComponent(url)}&apikey=${apis.lempi.key}`);

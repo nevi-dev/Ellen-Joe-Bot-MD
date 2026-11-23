@@ -57,6 +57,14 @@ async function ellenAudio(url) {
 function fallbackAudioSources(url) {
   const apis = globalThis.APIs || {};
   const out = [];
+  if (apis.alyacore?.url) {
+    out.push(async () => {
+      const j = await readJson(
+        `${apis.alyacore.url}/dl/fastytmp3?url=${encodeURIComponent(url)}&key=${encodeURIComponent(apis.alyacore.key || '')}`,
+      );
+      return firstUrl(j);
+    });
+  }
   if (apis.lempi?.url) {
     out.push(async () => {
       const j = await readJson(`${apis.lempi.url}/dl/yta?url=${encodeURIComponent(url)}&apikey=${apis.lempi.key}`);
