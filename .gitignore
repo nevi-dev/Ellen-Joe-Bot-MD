@@ -5,3 +5,5 @@ tmp/
 .env
 .DS_Store
 data/logs/
+*.db-shm
+*.db-wal
