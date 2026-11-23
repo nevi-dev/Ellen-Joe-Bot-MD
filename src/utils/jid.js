@@ -1,4 +1,5 @@
 import db from '#db';
+import { logError } from '#utils/errorLog.js';
 
 export function cleanJid(jid = '') {
   const s = String(jid || '').trim();
@@ -111,7 +112,9 @@ async function resolveViaSignal(sock, lidJid) {
         return f;
       }
     }
-  } catch {}
+  } catch (e) {
+    logError('debug', 'resolveViaSignal:lidMapping', e, { lidJid });
+  }
   try {
     if (typeof sock?.findJidByLid === 'function') {
       const found = await sock.findJidByLid(lidJid);
@@ -121,7 +124,9 @@ async function resolveViaSignal(sock, lidJid) {
         return f;
       }
     }
-  } catch {}
+  } catch (e) {
+    logError('debug', 'resolveViaSignal:findJidByLid', e, { lidJid });
+  }
   return '';
 }
 
@@ -160,7 +165,9 @@ export function collectBotIdentityTokens(sock, opts = {}) {
         const bn = jidToNumber(best);
         if (bn) tokens.add(bn);
       }
-    } catch {}
+    } catch (e) {
+      logError('debug', 'collectBotIdentityTokens', e, { jid });
+    }
   };
   const me = sock?.user;
   add(me?.id);
@@ -232,7 +239,9 @@ export function isThisPrimaryBot(primary, sock, opts = {}) {
   try {
     const best = resolveActionJid(p);
     if (best && (tokens.has(best) || tokens.has(jidToNumber(best)))) return true;
-  } catch {}
+  } catch (e) {
+    logError('debug', 'isThisPrimaryBot', e, { primary });
+  }
   return false;
 }
 

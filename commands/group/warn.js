@@ -1,4 +1,5 @@
 import db from '#db';
+import { logError } from '#utils/errorLog.js';
 
 export default {
   command: ['warn'],
@@ -19,7 +20,9 @@ export default {
         await sock.groupParticipantsUpdate(msg.chat, [target], 'remove');
         db.setChatUser(msg.chat, target, 'warns', 0);
         await msg.reply('🦈 Límite alcanzado · expulsado.');
-      } catch {}
+      } catch (e) {
+        logError('warn', 'warn:kick', e, { chat: msg.chat, target });
+      }
     }
   },
 };

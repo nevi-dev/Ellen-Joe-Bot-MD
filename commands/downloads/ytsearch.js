@@ -1,4 +1,5 @@
 import yts from 'yt-search';
+import { logError } from '#utils/errorLog.js';
 
 export default {
   command: ['ytsearch', 'yts', 'ytbúsqueda', 'ytbusqueda'],
@@ -11,7 +12,9 @@ export default {
     try {
       const r = await yts(String(text).trim());
       list = (r.videos || []).slice(0, 10);
-    } catch {}
+    } catch (e) {
+      logError('debug', 'ytsearch:local', e, { query: text });
+    }
     if (!list.length) {
       try {
         const base = globalThis.ELLEN_API?.base;
@@ -30,7 +33,9 @@ export default {
         const json = await res.json();
         const data = json.data || json;
         list = (Array.isArray(data) ? data : data.results || data.videos || []).slice(0, 10);
-      } catch {}
+      } catch (e) {
+        logError('debug', 'ytsearch:ellenApi', e, { query: text });
+      }
     }
     if (!list.length) return msg.reply(`🦈 Sin resultados para *${text}*.`);
     const lines = list.map((v, i) => {
@@ -48,7 +53,9 @@ export default {
         await sock.sendMessage(msg.chat, { image: { url: thumb }, caption }, { quoted: msg });
         await msg.react('🦈');
         return;
-      } catch {}
+      } catch (e) {
+        logError('debug', 'ytsearch:sendThumb', e, { chat: msg.chat });
+      }
     }
     await msg.react('🦈');
     await msg.reply(caption);

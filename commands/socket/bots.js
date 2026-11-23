@@ -1,6 +1,7 @@
 import { listLiveSubBots } from '#connection/subbot.js';
 import { jidToNumber, botJidFromSock } from '#utils/jid.js';
 import db from '#db';
+import { logError } from '#utils/errorLog.js';
 
 export default {
   command: ['bots', 'sockets', 'subs'],
@@ -16,7 +17,9 @@ export default {
       try {
         const meta = await sock.groupMetadata(msg.chat);
         groupMembers = new Set((meta.participants || []).map((p) => jidToNumber(p.id || p)));
-      } catch {}
+      } catch (e) {
+        logError('debug', 'bots:groupMetadata', e, { chat: msg.chat });
+      }
     }
     const lines = [];
     const mentions = [];

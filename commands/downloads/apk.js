@@ -1,4 +1,5 @@
 import { pickMediaUrl } from '#utils/mediaUrl.js';
+import { logError } from '#utils/errorLog.js';
 
 async function readJson(url) {
   const res = await fetch(url);
@@ -34,7 +35,9 @@ export default {
             };
             break;
           }
-        } catch {}
+        } catch (e) {
+          logError('debug', 'apk:source', e, { query: text });
+        }
       }
       if (!data?.url) return msg.reply('🦈 Sin resultados APK.');
       const caption = `🦈 *APK*\n› ${data.name}${data.package ? `\n› ${data.package}` : ''}${data.size ? `\n› ${data.size}` : ''}`;

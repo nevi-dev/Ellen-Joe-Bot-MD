@@ -2,6 +2,7 @@ import db from '#db';
 import { logger } from '#utils/logger.js';
 import { botJidFromSock, cleanJid, jidToNumber, participantPhone, participantLid } from '#utils/jid.js';
 import { invalidateGroupMeta, setGroupMeta } from '#utils/groupMetaCache.js';
+import { logError } from '#utils/errorLog.js';
 
 const FALLBACK_PP =
   'https://i.ibb.co/7N4xH8k/ellen-default.png';
@@ -31,7 +32,9 @@ function resolveParticipant(p, sock) {
     if (lid) {
       try {
         db.linkLid(lid, phone);
-      } catch {}
+      } catch (e) {
+        logError('debug', 'groupEvents:linkLid', e, { lid, phone });
+      }
     }
     return phone;
   }
@@ -46,7 +49,9 @@ async function fetchMeta(sock, id) {
     try {
       const m = await sock.groupMetadata(id);
       if (m) return m;
-    } catch {}
+    } catch (e) {
+      logError('debug', 'groupEvents:fetchMeta', e, { id, intento: i + 1 });
+    }
     await new Promise((r) => setTimeout(r, 1200));
   }
   return null;
@@ -125,7 +130,9 @@ export function attachGroupEvents(sock) {
               db.setChatUser(anu.id, jid, 'afk', -1);
               db.setChatUser(anu.id, jid, 'afkReason', '');
             }
-          } catch {}
+          } catch (e) {
+            logError('debug', 'groupEvents:resetAfk', e, { chat: anu.id, jid });
+          }
         }
 
         if (anu.action === 'promote' && chat.alerts) {

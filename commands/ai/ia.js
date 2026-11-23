@@ -1,4 +1,5 @@
 import { BRAND } from '#config';
+import { logError } from '#utils/errorLog.js';
 
 const TRAITS = `Eres Ellen Joe (Ellen), agente de Victoria Housekeeping Co. en Zenless Zone Zero.
 Personalidad: calmada, seca, sarcasmo suave, profesional de maid cazadora. Te gustan los tiburones, el mar y la dulzura de la pastelería; te da pereza el trabajo innecesario pero siempre terminas siendo eficiente y precisa.
@@ -48,7 +49,9 @@ export default {
       const json = await res.json();
       if (!res.ok || json.success === false) throw new Error(json.error?.message || json.error || json.message || 'HTTP ' + res.status);
       answer = String(json.text || json.data?.text || json.answer || '');
-    } catch {}
+    } catch (e) {
+      logError('debug', 'ia:ellenApi', e, { chat: msg.chat });
+    }
     if (!answer) {
       try {
         const delirius = globalThis.APIs?.delirius;
@@ -59,7 +62,9 @@ export default {
         if (!ct.includes('application/json')) throw new Error('HTML');
         const json = await res.json();
         if (json?.status && json?.data) answer = String(json.data);
-      } catch {}
+      } catch (e) {
+        logError('debug', 'ia:delirius', e, { chat: msg.chat });
+      }
     }
     if (!answer) return msg.reply('🦈 Sin respuesta útil. Repéntelo más tarde.');
     await msg.react('🦈');

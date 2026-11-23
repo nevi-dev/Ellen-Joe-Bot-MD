@@ -1,5 +1,6 @@
 import { pickMediaUrl } from '#utils/mediaUrl.js';
 import { BRAND } from '#config';
+import { logError } from '#utils/errorLog.js';
 
 const TRAITS = `Eres Ellen Joe (Ellen), agente de Victoria Housekeeping Co. en Zenless Zone Zero.
 Personalidad: calmada, seca, sarcasmo suave, profesional de maid cazadora. Te gustan los tiburones, el mar y la dulzura de la pastelería; te da pereza el trabajo innecesario pero siempre terminas siendo eficiente y precisa.
@@ -98,7 +99,9 @@ export default {
         if (!ct.includes('application/json')) throw new Error('HTML');
         const json = await res.json();
         if (json?.status && json?.data) answer = String(json.data);
-      } catch {}
+      } catch (e) {
+        logError('debug', 'gemini:delirius', e, { chat: msg.chat });
+      }
     }
     if (!answer) {
       return msg.reply(`🦈 Gemini no responde ahora.${ctx._ellenErr ? `\n› ${ctx._ellenErr}` : ''}`);

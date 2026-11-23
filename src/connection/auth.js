@@ -1,6 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { SESSIONS } from '#config';
+import { logError } from '#utils/errorLog.js';
 import {
   useSQLiteAuthState,
   wipeSessionAt,
@@ -31,7 +32,9 @@ export function wipeSubSession(userId) {
   wipeSessionAt(dir, 'auth.db');
   try {
     if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
-  } catch {}
+  } catch (e) {
+    logError('warn', 'auth:wipeSubSession', e, { dir });
+  }
 }
 
 export function isPrincipalRegistered() {

@@ -3,6 +3,7 @@ import { LINKS, PREFIXES } from '#config';
 import { jidToNumber, resolveActionJid, toUserJid } from '#utils/jid.js';
 import { matchAudio } from '#services/media.js';
 import { registerFloodHit } from '#utils/floodGuard.js';
+import { logError } from '#utils/errorLog.js';
 
 const GROUP_LINK_RE =
   /(https?:\/\/)?(chat\.whatsapp\.com\/[0-9A-Za-z]{20,24}|whatsapp\.com\/channel\/[0-9A-Za-z]{20,24})/i;
@@ -67,7 +68,9 @@ export default {
         if (hit) {
           try {
             await sendMatchedAudio(sock, msg, hit);
-          } catch {}
+          } catch (e) {
+            logError('debug', 'hooks:audio', e, { chat: msg.chat, keyword: hit.key });
+          }
         }
       }
       if (lv?.milestone) {
@@ -75,7 +78,9 @@ export default {
           await msg.reply(
             `🦈 Subiste a nivel *${lv.level}*. Bonus: *${lv.bonus}* ${settings?.currency || 'deniques'}.`,
           );
-        } catch {}
+        } catch (e) {
+          logError('debug', 'hooks:levelUpPrivado', e, { chat: msg.chat, sender: msg.sender });
+        }
       }
       return;
     }
@@ -85,7 +90,9 @@ export default {
     if (cu.muted && botAdmin && !isAdmin && !isOwner) {
       try {
         await sock.sendMessage(msg.chat, { delete: msg.key });
-      } catch {}
+      } catch (e) {
+        logError('debug', 'hooks:deleteMuted', e, { chat: msg.chat, sender: msg.sender });
+      }
       return true;
     }
 
@@ -119,7 +126,9 @@ export default {
           `🦈 @${jidToNumber(msg.sender)} subió a nivel *${lv.level}*. Bonus: *${lv.bonus}* ${settings?.currency || 'deniques'}.`,
           { mentions: [msg.sender] },
         );
-      } catch {}
+      } catch (e) {
+        logError('debug', 'hooks:levelUpGrupo', e, { chat: msg.chat, sender: msg.sender });
+      }
     }
 
     const primaryOk = !chat.primaryBot || chat.primaryBot === botJid;
@@ -130,7 +139,9 @@ export default {
       if (hit) {
         try {
           await sendMatchedAudio(sock, msg, hit);
-        } catch {}
+        } catch (e) {
+          logError('debug', 'hooks:audioGrupo', e, { chat: msg.chat, keyword: hit.key });
+        }
       }
     }
 
@@ -154,7 +165,9 @@ export default {
           text: `🦈 Anti-status: @${jidToNumber(msg.sender)} warn *${warns}/${limit}*.${extra}`,
           mentions: [msg.sender],
         });
-      } catch {}
+      } catch (e) {
+        logError('warn', 'hooks:antistatus', e, { chat: msg.chat, sender: msg.sender });
+      }
       return true;
     }
 
@@ -176,11 +189,12 @@ export default {
               extra = '\n› Límite alcanzado; no pude expulsar.';
             }
           }
-          await sock.sendMessage(msg.chat, {
-            text: `🦈 Anti-flood: @${jidToNumber(msg.sender)} warn *${warns}/${limit}*.${extra}`,
-            mentions: [msg.sender],
-          });
-        } catch {}
+          await sock.sendMessage(msg.chat, {          text: `🦈 Anti-flood: @${jidToNumber(msg.sender)} warn *${warns}/${limit}*.${extra}`,
+          mentions: [msg.sender],
+        });
+        } catch (e) {
+          logError('warn', 'hooks:antiflood', e, { chat: msg.chat, sender: msg.sender });
+        }
         return true;
       }
     }
@@ -203,9 +217,13 @@ export default {
         if (hitGroup) {
           try {
             await sock.groupParticipantsUpdate(msg.chat, [toUserJid(msg.sender)], 'remove');
-          } catch {}
+          } catch (e) {
+            logError('warn', 'hooks:antilinkKick', e, { chat: msg.chat, sender: msg.sender });
+          }
         }
-      } catch {}
+      } catch (e) {
+        logError('warn', 'hooks:antilink', e, { chat: msg.chat, sender: msg.sender });
+      }
       return true;
     }
   },

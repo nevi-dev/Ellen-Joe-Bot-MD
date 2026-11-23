@@ -14,6 +14,7 @@ import { normalizePhone, botJidFromSock, jidToNumber, toUserJid } from '#utils/j
 import db from '#db';
 import { attachGroupEvents } from './groupEvents.js';
 import { attachChannelContext } from './channelCtx.js';
+import { logError } from '#utils/errorLog.js';
 
 const silent = pino({ level: 'silent' });
 const MAX_FAILS = 5;
@@ -40,18 +41,18 @@ function detachSock(sock) {
   if (!sock) return;
   try {
     sock.ev?.removeAllListeners?.();
-  } catch {
-
+  } catch (e) {
+    logError('debug', 'subbot:detach:listeners', e, { userId: sock.userId });
   }
   try {
     sock.ws?.close?.();
-  } catch {
-
+  } catch (e) {
+    logError('debug', 'subbot:detach:ws', e, { userId: sock.userId });
   }
   try {
     sock.end?.(undefined);
-  } catch {
-
+  } catch (e) {
+    logError('debug', 'subbot:detach:end', e, { userId: sock.userId });
   }
 }
 
@@ -186,7 +187,9 @@ export async function startSubBot(opts = {}) {
         } else if (mapping?.lid && mapping?.pn) {
           db.linkLidUser(mapping.lid.includes('@') ? mapping.lid : `${mapping.lid}@lid`, mapping.pn);
         }
-      } catch {}
+      } catch (e) {
+        logError('debug', 'subbot:lidMapping', e, { phone });
+      }
     });
 
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
@@ -229,8 +232,8 @@ export async function startSubBot(opts = {}) {
             setTimeout(async () => {
               try {
                 await opts.parentSock?.sendMessage(opts.chatId, { delete: sent.key });
-              } catch {
-
+              } catch (e) {
+                logError('debug', 'subbot:deleteQr', e, { phone });
               }
             }, 60_000);
           }

@@ -1,4 +1,5 @@
 import { pickMediaUrl } from '#utils/mediaUrl.js';
+import { logError } from '#utils/errorLog.js';
 
 async function ellenSpotify(url) {
   const base = globalThis.ELLEN_API?.base;
@@ -84,7 +85,9 @@ export default {
           { image: { url: thumb }, caption: `🦈 *${title}*\n› ${artist || '—'}` },
           { quoted: msg },
         );
-      } catch {}
+      } catch (e) {
+        logError('debug', 'spotify:thumb', e, { chat: msg.chat, title });
+      }
     }
     await sock.sendMessage(
       msg.chat,

@@ -1,3 +1,5 @@
+import { silenceSignalNoise } from './utils/quiet.js';
+import { installProcessHandlers } from './utils/errorLog.js';
 import fs from 'node:fs';
 import readline from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
@@ -11,6 +13,8 @@ import { startMainBot } from '#connection/main.js';
 import { isPrincipalRegistered, wipePrincipalSession } from '#connection/auth.js';
 
 installGlobalApis();
+silenceSignalNoise();
+installProcessHandlers();
 
 async function askAuthMode() {
   const args = process.argv.slice(2);

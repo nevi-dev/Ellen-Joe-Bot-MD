@@ -1,4 +1,7 @@
 import chalk from 'chalk';
+import { logError } from './errorLog.js';
+
+const debugEnabled = () => process.env.ELLEN_DEBUG === '1';
 
 function stamp() {
   return new Date().toLocaleString('es-CO', {
@@ -10,8 +13,18 @@ function stamp() {
 export const logger = {
   info: (m) => console.log(chalk.cyan('INFO'), chalk.gray(stamp()), m),
   success: (m) => console.log(chalk.green('OK'), chalk.gray(stamp()), m),
-  warn: (m) => console.log(chalk.yellow('WARN'), chalk.gray(stamp()), m),
-  error: (m, e) => console.log(chalk.red('ERR'), chalk.gray(stamp()), m, e?.stack || e || ''),
+  warn: (m, e) => {
+    logError('warn', m, e);
+    console.log(chalk.yellow('WARN'), chalk.gray(stamp()), m, e?.message || e || '');
+  },
+  error: (m, e) => {
+    logError('error', m, e);
+    console.log(chalk.red('ERR'), chalk.gray(stamp()), m, e?.stack || e || '');
+  },
+  debug: (m, e) => {
+    logError('debug', m, e);
+    if (debugEnabled()) console.log(chalk.gray('DEBUG'), chalk.gray(stamp()), m, e?.message || e || '');
+  },
   banner: () => {
     console.log(chalk.magentaBright('\n🦈 Ellen Joe Bot MD · Victoria Housekeeping\n'));
   },

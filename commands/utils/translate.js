@@ -1,3 +1,5 @@
+import { logError } from '#utils/errorLog.js';
+
 async function readJson(url) {
   const res = await fetch(url);
   const raw = await res.text();
@@ -36,7 +38,9 @@ export default {
       );
       const t = String(json?.responseData?.translatedText || '');
       if (t && !t.includes('MYMEMORY WARNING')) out = t;
-    } catch {}
+    } catch (e) {
+      logError('debug', 'translate:mymemory', e, { lang });
+    }
     if (!out) {
       try {
         const delirius = globalThis.APIs?.delirius;
@@ -44,7 +48,9 @@ export default {
           `${delirius.url}/tools/translate?text=${encodeURIComponent(body.slice(0, 450))}&language=${lang}`,
         );
         if (json?.status && json?.data) out = String(json.data);
-      } catch {}
+      } catch (e) {
+        logError('debug', 'translate:delirius', e, { lang });
+      }
     }
     if (!out) {
       await msg.react('✖️');

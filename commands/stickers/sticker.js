@@ -4,6 +4,7 @@ import { Sticker, StickerTypes } from 'wa-sticker-formatter';
 import { BRAND, TMP_DIR } from '#config';
 import db from '#db';
 import { downloadQuotedOrOwnMedia } from '#services/downloadMedia.js';
+import { logError } from '#utils/errorLog.js';
 
 const URL_RE = /^https?:\/\//;
 
@@ -50,7 +51,9 @@ export default {
       } finally {
         try {
           fs.unlinkSync(tmp);
-        } catch {}
+        } catch (e) {
+          logError('debug', 'sticker:unlinkTmp', e, { file: tmp });
+        }
       }
     }
   },

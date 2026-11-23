@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { TMP_DIR, BRAND } from '#config';
 import db from '#db';
+import { logError } from '#utils/errorLog.js';
 
 export default {
   command: ['getpack', 'pack', 'stickerpack', 'spack'],
@@ -86,7 +87,9 @@ export default {
         } finally {
           try {
             fs.unlinkSync(tmp);
-          } catch {}
+          } catch (e) {
+            logError('debug', 'getpack:unlinkTmp', e, { file: tmp });
+          }
         }
       }
 

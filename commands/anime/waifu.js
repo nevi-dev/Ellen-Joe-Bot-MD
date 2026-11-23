@@ -1,3 +1,5 @@
+import { logError } from '#utils/errorLog.js';
+
 async function readJson(url) {
   const res = await fetch(url);
   const raw = await res.text();
@@ -16,7 +18,9 @@ export default {
       try {
         const json = await readJson(`https://api.waifu.pics/sfw/${command}`);
         url = json?.url;
-      } catch {}
+      } catch (e) {
+        logError('debug', 'waifu:api', e, { command });
+      }
       if (!url) return msg.reply('🦈 Sin imagen.');
       await sock.sendMessage(msg.chat, { image: { url }, caption: `🦈 *${command}*` });
     } catch (e) {

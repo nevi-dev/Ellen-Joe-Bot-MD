@@ -1,4 +1,5 @@
 import { pickMediaUrl } from '#utils/mediaUrl.js';
+import { logError } from '#utils/errorLog.js';
 
 async function readJson(url) {
   const res = await fetch(url);
@@ -34,7 +35,9 @@ export default {
             };
             break;
           }
-        } catch {}
+        } catch (e) {
+          logError('debug', 'gdrive:source', e, { url: text });
+        }
       }
       if (!data?.url) {
         const idMatch = text.match(/\/d\/([^/]+)/) || text.match(/[?&]id=([^&]+)/);

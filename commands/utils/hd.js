@@ -2,6 +2,7 @@ import sharp from 'sharp';
 import { pickMediaUrl } from '#utils/mediaUrl.js';
 import { downloadQuotedOrOwnMedia } from '#services/downloadMedia.js';
 import { uploadToCdn } from '#services/cdn.js';
+import { logError } from '#utils/errorLog.js';
 async function readJson(url) {
   const res = await fetch(url);
   const raw = await res.text();
@@ -37,7 +38,9 @@ export default {
               await sock.sendMessage(msg.chat, { image: { url: out }, caption: '🦈 HD listo.' });
               return;
             }
-          } catch {}
+          } catch (e) {
+            logError('debug', 'hd:delirius', e, { chat: msg.chat });
+          }
         }
       }
       const out = await sharp(media.buffer)

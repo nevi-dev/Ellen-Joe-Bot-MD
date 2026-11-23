@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DB_PATH } from '#config';
 import { BRAND, LINKS } from '#config';
+import { logError } from '#utils/errorLog.js';
 
 let db;
 
@@ -293,8 +294,8 @@ function ensureColumns(table, defs) {
     if (!cols.has(name)) {
       try {
         db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${ddl}`);
-      } catch {
-
+      } catch (e) {
+        logError('warn', 'migrateExtraColumns', e, { table, column: name });
       }
     }
   }
@@ -384,7 +385,9 @@ export function getUser(id, opt = {}) {
   if (typeof user.metadatos === 'string' && user.metadatos.startsWith('{')) {
     try {
       user.metadatos = JSON.parse(user.metadatos);
-    } catch {}
+    } catch (e) {
+      logError('debug', 'getUser:metadatos', e, { id });
+    }
   }
   cacheSet(ck, user);
   return cloneRow(user);

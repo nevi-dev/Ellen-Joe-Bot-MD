@@ -3,6 +3,7 @@ import path from 'node:path';
 import { DATA_DIR } from '#config';
 import db from '#db';
 import { mentionedOrQuoted } from '#bus/serialize.js';
+import { logError } from '#utils/errorLog.js';
 async function readJson(url) {
   const res = await fetch(url);
   const raw = await res.text();
@@ -173,7 +174,9 @@ function displayName(jid) {
   try {
     const u = db.getUser(jid);
     if (u?.name) return u.name;
-  } catch {}
+  } catch (e) {
+    logError('debug', 'animeReactions:displayName', e, { jid });
+  }
   return `@${String(jid).split('@')[0]}`;
 }
 

@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { initAuthCreds, BufferJSON, proto } from 'baileys';
 import path from 'node:path';
 import fs from 'node:fs';
+import { logError } from '#utils/errorLog.js';
 
 const LEGACY_PREFIXES = [
   'pre-key-',
@@ -23,9 +24,13 @@ function purgeLegacyFiles(dir) {
       if (!hit) continue;
       try {
         fs.unlinkSync(path.join(dir, file));
-      } catch {}
+      } catch (e) {
+        logError('debug', 'sqliteAuth:purge:unlink', e, { file: path.join(dir, file) });
+      }
     }
-  } catch {}
+  } catch (e) {
+    logError('warn', 'sqliteAuth:purge:readdir', e, { dir });
+  }
 }
 
 function migrateLegacyCredsTable(authDb, writeData) {
@@ -39,7 +44,9 @@ function migrateLegacyCredsTable(authDb, writeData) {
     const creds = JSON.parse(row.value, BufferJSON.reviver);
     writeData(creds, 'creds');
     authDb.exec('DROP TABLE creds');
-  } catch {}
+  } catch (e) {
+    logError('warn', 'sqliteAuth:migrateLegacyCreds', e);
+  }
 }
 
 function importMultifileIfNeeded(sessionDir, readData, writeData) {
@@ -55,9 +62,13 @@ function importMultifileIfNeeded(sessionDir, readData, writeData) {
       try {
         const raw = fs.readFileSync(path.join(sessionDir, file), 'utf8');
         writeData(JSON.parse(raw, BufferJSON.reviver), id);
-      } catch {}
+      } catch (e) {
+        logError('debug', 'sqliteAuth:importMultifile:file', e, { file });
+      }
     }
-  } catch {}
+  } catch (e) {
+    logError('warn', 'sqliteAuth:importMultifile', e, { sessionDir });
+  }
 }
 
 export function useSQLiteAuthState(sessionDir, options = {}) {
@@ -128,7 +139,9 @@ export function useSQLiteAuthState(sessionDir, options = {}) {
     closeDb: () => {
       try {
         authDb.close();
-      } catch {}
+      } catch (e) {
+        logError('debug', 'sqliteAuth:closeDb', e);
+      }
     },
   };
 }
@@ -139,7 +152,9 @@ export function wipeSessionAt(sessionDir, dbName = 'auth.db') {
     const file = `${dbPath}${suffix}`;
     try {
       if (fs.existsSync(file)) fs.unlinkSync(file);
-    } catch {}
+    } catch (e) {
+      logError('debug', 'sqliteAuth:wipe:unlink', e, { file });
+    }
   }
   purgeLegacyFiles(sessionDir);
   try {
@@ -147,10 +162,14 @@ export function wipeSessionAt(sessionDir, dbName = 'auth.db') {
       for (const f of fs.readdirSync(sessionDir)) {
         try {
           fs.rmSync(path.join(sessionDir, f), { recursive: true, force: true });
-        } catch {}
+        } catch (e) {
+          logError('debug', 'sqliteAuth:wipe:rm', e, { target: path.join(sessionDir, f) });
+        }
       }
     }
-  } catch {}
+  } catch (e) {
+    logError('warn', 'sqliteAuth:wipe:readdir', e, { sessionDir });
+  }
 }
 
 export function isSessionRegistered(sessionDir, dbName = 'auth.db') {
