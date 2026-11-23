@@ -7,6 +7,8 @@ export const CDN = {
   uploadUrl: process.env.CDN_UPLOAD_URL || 'https://cdn.apicausas.xyz/api/upload',
   viewBase: process.env.CDN_VIEW_BASE || 'https://cdn.apicausas.xyz/f/',
   apiKey: process.env.CDN_API_KEY || '246da193955f6d9b57dc094fcfd8330e7ecd3964d41097b2c8be97e9a0f69dff',
+  fallbackUploadUrl: process.env.CDN_FALLBACK_URL || 'https://cdn.dix.lat/upload',
+  fallbackUserAgent: process.env.CDN_FALLBACK_UA || 'Drive-Client',
   defaultExpiration: '30d',
 };
 
