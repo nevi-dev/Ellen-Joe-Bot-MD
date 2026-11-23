@@ -10,9 +10,9 @@ Evidencia cruda: `data/logs/errors-AAAA-MM-DD.ndjson`.
 | INC-001 | Ruido de `libsignal` inunda el log y esconde errores | Alta | Corregida |
 | INC-002 | 53 `catch {}` vacíos sin registro | Alta | Corregida |
 | INC-003 | IA caída: Ellen API `GEMINI_AUTH_INVALID` y delirius `status:false` | Alta | Abierta |
-| INC-004 | 5.838 archivos legacy en `sessions/principal` | Media | Abierta |
-| INC-005 | `--qr` borra `auth.db` sin backup automático | Alta | Abierta |
-| INC-006 | `casino` e `invoke` ignoran el toggle `.economy off` | Media | Abierta |
+| INC-004 | 5.838 archivos legacy en `sessions/principal` | Media | Corregida |
+| INC-005 | `--qr` borra `auth.db` sin backup automático | Alta | Corregida |
+| INC-006 | `casino` e `invoke` ignoran el toggle `.economy off` | Media | Corregida |
 | INC-007 | APIs externas sin respuesta (vreden, ootaizumi, zenzxz, lempi, CDN) | Media | Abierta |
 | INC-008 | Claves de API hardcodeadas en `config/apis.js` | Media | Abierta |
 
@@ -43,21 +43,23 @@ Evidencia cruda: `data/logs/errors-AAAA-MM-DD.ndjson`.
 ### INC-004 — Archivos legacy de sesión
 - **Evidencia:** `sessions/principal` con 5.838 archivos: 782 `device-list-*`, 4.980 `lid-mapping-*`, 47 `identity-*`, 26 `tctoken-*`.
 - **Causa raíz:** `purgeLegacyFiles()` solo borra `pre-key/session/app-state/creds`; el layout multiactivo viejo quedó intacto.
-- **Acción pendiente:** archivar/mover a `sessions/legacy/` y limpiar en el arranque.
-- [ ] Pendiente
+- **Corrección:** `archiveLegacyFiles()` mueve esos prefijos a `sessions/legacy/<sesión>/` en cada arranque con `cleanOldFiles`.
+- **Verificación:** tras reiniciar, `sessions/principal` pasó de 5.838 a 3 archivos (solo `auth.db` y sus WAL) y 5.835 quedaron archivados; conexión principal y 5 sub-bots OK.
+- [x] Corregida y verificada
 
 ### INC-005 — `--qr` sin backup
 - **Evidencia:** `src/index.js` llama a `wipePrincipalSession()` y `wipeSessionAt()` borra `auth.db`, `-shm` y `-wal`.
 - **Causa raíz:** no hay copia previa al wipe.
-- **Mitigación actual:** backup manual en `sessions/backups/auth-20261122-195834.db`.
-- **Acción pendiente:** backup automático antes de cualquier wipe.
-- [ ] Pendiente
+- **Corrección:** `backupSessionAt()` copia `auth.db`, `-shm` y `-wal` a `sessions/backups/<label>-<fecha>/` antes de `wipePrincipalSession()` y `wipeSubSession()`.
+- **Verificación:** backup de prueba generado y eliminado; el backup manual previo se conserva en `sessions/backups/auth-20261122-195834.db`.
+- [x] Corregida y verificada
 
 ### INC-006 — Economía apagada sigue pagando
 - **Evidencia:** `commands/economy/casino.js` e `invoke.js` no llaman a `ensureEconomy`; `slot`, `fish`, `steal` sí.
 - **Causa raíz:** validación del toggle aplicada comando por comando, sin capa común.
-- **Acción pendiente:** unificar validación y escritura de saldo.
-- [ ] Pendiente
+- **Corrección:** `casino`, `invoke` y `math` llaman a `ensureEconomy`; `shop` ya validaba el toggle por su cuenta.
+- **Verificación:** con `economy 0`, `casino` e `invoke` responden "Economía desactivada" y las monedas quedan intactas (1000); con `economy 1`, `casino` descuenta la apuesta (900).
+- [x] Corregida y verificada
 
 ### INC-007 — APIs externas caídas
 - **Evidencia:** `GET` raíz con código 000 en `api.vreden.web.id`, `api.ootaizumi.web.id`, `api.zenzxz.my.id`, `api.lempi.lat` y `cdn.apicausas.xyz`.
