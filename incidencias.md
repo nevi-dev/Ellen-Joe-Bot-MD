@@ -19,6 +19,8 @@ Evidencia cruda: `data/logs/errors-AAAA-MM-DD.ndjson`.
 | INC-010 | `.setprimary` silenciaba el grupo por comparación estricta de JID | Alta | Corregida |
 | INC-011 | CDN principal (`cdn.apicausas.xyz`) sin respuesta | Alta | Corregida |
 | INC-012 | Descargas sin fuente viva (Instagram, Facebook, TikTok, YouTube, Pinterest) | Media | Corregida |
+| INC-013 | Reportes y sugerencias solo se reenviaban, sin registro | Media | Corregida |
+| INC-014 | `brat`, `bratv` y `stickers` dependían de APIs sin respuesta | Media | Corregida |
 
 ## Detalle
 
@@ -105,6 +107,19 @@ Evidencia cruda: `data/logs/errors-AAAA-MM-DD.ndjson`.
 - **Verificación:** `GET /search/pinterest?query=gato` → imagen `i.pinimg.com/originals/...`; comandos con socket simulado: `pinterest gato` envió imagen y `tiktok <url>` envió video.
 - **Pendiente dentro de INC-012:** Instagram devolvió "No se encontró contenido" con el enlace de prueba; falta probar con un post real.
 - [x] Corregida (Instagram sin confirmar)
+
+### INC-013 — Reportes y sugerencias sin persistencia
+- **Evidencia:** `report.js` reenviaba al ROOWNER y `suggest.js` a los owners; si el envío fallaba, el contenido se perdía.
+- **Corrección:** `src/utils/feedbackLog.js` agrega una línea NDJSON por envío en `data/logs/feedback.ndjson` (fecha, tipo `report`/`suggestion`, comando, remitente, nombre, chat, grupo y texto). Se escribe antes de avisar a los owners.
+- **Verificación:** `report` y `sug` con socket simulado → dos líneas válidas en el archivo, y las respuestas confirman "guardado".
+- [x] Corregida y verificada
+
+### INC-014 — Brat y Stickerly sin fuente
+- **Evidencia:** `brat`/`bratv` dependían de `skyzxu-brat.hf.space`, que entrega una imagen fija también para `bratv`; `stickers` consultaba `api.delirius.online/stickerly`, muerto.
+- **Corrección:** `brat` y `bratv` usan ahora `/api/brat` y `/api/bratv` de apiowo (respaldo en el espacio HF); `stickers` usa `/stickerly/search` y `/stickerly/detail` de alyacore y acepta enlaces `sticker.ly` para ver el detalle del pack.
+- **Verificación:** `brat` y `bratv` con socket simulado devolvieron stickers de 2.304 y 5.384 bytes (el segundo animado); `stickers gato` listó 10 packs y `stickers https://sticker.ly/s/A8URAM` mostró `gatos · 30 stickers`.
+- **No usadas:** `/api/youtube/search` de apiowo devuelve `items: []` (roto) y `/api/songfinder`/`/api/toimg` no tienen comando equivalente en Ellen.
+- [x] Corregida y verificada
 
 ## Observaciones sin acción
 - `Decrypted message with closed session.` (warn de libsignal) aparece al restaurar sub-bots. Es informativo y ya queda persistido; no bloquea la conexión.
