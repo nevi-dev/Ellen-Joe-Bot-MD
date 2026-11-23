@@ -104,6 +104,21 @@ export default {
       }
     }
     if (!answer) {
+      try {
+        const alyacore = globalThis.APIs?.alyacore;
+        const payload = `${sys}\n\nUsuario: ${text}`;
+        const res = await fetch(
+          `${alyacore.url}/ai/chatgpt?text=${encodeURIComponent(payload)}&key=${encodeURIComponent(alyacore.key || '')}`,
+        );
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('application/json')) throw new Error('HTML');
+        const json = await res.json();
+        if (json?.status && json.result) answer = String(json.result);
+      } catch (e) {
+        logError('debug', 'gemini:alyacore', e, { chat: msg.chat });
+      }
+    }
+    if (!answer) {
       return msg.reply(`🦈 Gemini no responde ahora.${ctx._ellenErr ? `\n› ${ctx._ellenErr}` : ''}`);
     }
     await msg.react('🦈');

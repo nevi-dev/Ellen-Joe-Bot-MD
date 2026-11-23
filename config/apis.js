@@ -17,6 +17,10 @@ export const EXT_APIS = {
   ootaizumi: { url: 'https://api.ootaizumi.web.id', key: null },
   zenzxz: { url: 'https://api.zenzxz.my.id', key: null },
   lempi: { url: 'https://api.lempi.lat', key: 'montekey28' },
+  alyacore: {
+    url: (process.env.ALYACORE_URL || 'https://api.alyacore.xyz').replace(/\/$/, ''),
+    key: process.env.ALYACORE_KEY || 'Duarte-zz12',
+  },
 };
 
 export function installGlobalApis() {
