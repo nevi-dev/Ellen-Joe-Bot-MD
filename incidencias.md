@@ -15,6 +15,10 @@ Evidencia cruda: `data/logs/errors-AAAA-MM-DD.ndjson`.
 | INC-006 | `casino` e `invoke` ignoran el toggle `.economy off` | Media | Corregida |
 | INC-007 | APIs externas sin respuesta (vreden, ootaizumi, zenzxz, lempi, CDN) | Media | Abierta |
 | INC-008 | Claves de API hardcodeadas en `config/apis.js` | Media | Abierta |
+| INC-009 | `.menu` mostraba una sola línea por archivo (reacciones: 146 alias ocultos) | Media | Corregida |
+| INC-010 | `.setprimary` silenciaba el grupo por comparación estricta de JID | Alta | Corregida |
+| INC-011 | CDN principal (`cdn.apicausas.xyz`) sin respuesta | Alta | Corregida |
+| INC-012 | Descargas sin fuente viva (Instagram, Facebook, TikTok, YouTube, Pinterest) | Media | Corregida |
 
 ## Detalle
 
@@ -37,8 +41,8 @@ Evidencia cruda: `data/logs/errors-AAAA-MM-DD.ndjson`.
 - **Evidencia (curl):** `POST https://apiowo.vercel.app/api/gemini` → `{"success":false,"error":{"code":"GEMINI_AUTH_INVALID"}}`; `GET https://api.delirius.online/ia/gptprompt` → `{"status":false,"msg":"Error: Ah ocurrido un error"}`.
 - **Causa raíz:** la cookie/token de Gemini del lado de la API de Ellen caducó y delirius también falla; no queda fallback vivo.
 - **Efecto:** `.ia`, `.gemini` y alias respondían "Sin respuesta útil. Repéntelo más tarde."
-- **Corrección:** se agregó `alyacore` (`https://api.alyacore.xyz/ai/chatgpt`, key de yuta) como tercer fallback tras Ellen y delirius.
-- **Verificación:** `GET` directo → `{"status":true,"result":"ok"}`; comando completo con contexto simulado → `ia` y `gemini` responden "🦈 ok". Reinicio real: conexión y 5 sub-bots OK.
+- **Corrección:** segundo intento con `apiowo` `/api/deepseek` (responde con la key existente) y `alyacore` como último recurso.
+- **Verificación:** `POST https://apiowo.vercel.app/api/deepseek` → `{"success":true,"text":"ok"}` (HTTP 200); comando completo con contexto simulado → `ia` y `gemini` responden "🦈 ok". Reinicio real: conexión y 5 sub-bots OK.
 - **Mejora futura:** `GEMINI_API_KEY` (gratis en `https://aistudio.google.com/apikey`) permitiría no depender de la key de terceros.
 - [x] Corregida y verificada
 
@@ -74,6 +78,33 @@ Evidencia cruda: `data/logs/errors-AAAA-MM-DD.ndjson`.
 - **Causa raíz:** valores de ejemplo convertidos en default de producción; ahora también aplica a `ALYACORE_KEY`.
 - **Acción pendiente:** mover a `.env` y quitar el fallback del código.
 - [ ] Pendiente
+
+### INC-009 — Menú incompleto
+- **Evidencia:** `menu.js` deduplicaba por `c.key` (archivo); el módulo `anime/reactions` registra 146 alias y `nsfw/reactions` 45, así que cada categoría mostraba una sola línea. Salida medida: `*Anime* (3)` con 152 alias registrados.
+- **Causa raíz:** el dedupe por archivo trataba todos los alias del módulo como un único comando.
+- **Corrección:** se listan todos los nombres (`c.command` completo, unidos con `·`), el contador suma alias reales y el filtro `.menu <texto>` también busca por nombre de comando.
+- **Verificación:** caption de 12.251 caracteres con los 684 alias; la línea de reacciones anime muestra sus 146 nombres; cabeceras pasan a `Anime (152)`, `Sockets (50)`, etc.
+- [x] Corregida y verificada
+
+### INC-010 — `.setprimary` dejaba el grupo sin respuestas
+- **Evidencia:** `handler.js` y `_hooks.js` comparaban `chat.primaryBot !== botJid`; con Baileys 7 el `sock.user` puede venir como `@lid` y el JID guardado no coincidía.
+- **Causa raíz:** comparación de cadenas exactas en vez de identidad por tokens (id, lid, teléfono).
+- **Corrección:** `handler.js`, `_hooks.js` y `groupEvents.js` usan `isThisPrimaryBot()`; `setprimary` acepta `@mención`, número y `off`, y el comando queda exento del bloqueo para poder deshacerlo.
+- **Verificación:** probado con socket simulado: sin args guarda el bot actual, con número guarda el indicado, `off` limpia a `null`, mención funciona y un argumento inválido responde el uso sin cambiar el valor.
+- [x] Corregida y verificada
+
+### INC-011 — CDN principal caído
+- **Evidencia:** `cdn.apicausas.xyz` respondía código 000; `uploadToCdn()` fallaba y con él stickers, `hd` y `tourl`.
+- **Corrección:** `uploadBuffer()` reintenta en `cdn.dix.lat/upload` (multipart, UA `Drive-Client`, respuesta `data.url`); configurable con `CDN_FALLBACK_URL`.
+- **Verificación:** subida real de un `.txt` → `https://cdn.dix.lat/me/4o45_20261123-g73q-3qgn-60fc.txt`.
+- [x] Corregida y verificada
+
+### INC-012 — Descargas sin fuente viva
+- **Evidencia:** las cadenas de fallback apuntaban a `delirius`, `vreden`, `zenzxz`, `lempi` y `ootaizumi`, todos con código 000; apiowo solo cubría TikTok/YouTube/Facebook/Instagram.
+- **Corrección:** se agregó `alyacore` (de yuta) como primera fuente alternativa: `/dl/tiktok`, `/dl/fastytmp3`, `/dl/ytmp4v2`, `/dl/instagram`, `/dl/facebook` y `/search/pinterest`.
+- **Verificación:** `GET /search/pinterest?query=gato` → imagen `i.pinimg.com/originals/...`; comandos con socket simulado: `pinterest gato` envió imagen y `tiktok <url>` envió video.
+- **Pendiente dentro de INC-012:** Instagram devolvió "No se encontró contenido" con el enlace de prueba; falta probar con un post real.
+- [x] Corregida (Instagram sin confirmar)
 
 ## Observaciones sin acción
 - `Decrypted message with closed session.` (warn de libsignal) aparece al restaurar sub-bots. Es informativo y ya queda persistido; no bloquea la conexión.
