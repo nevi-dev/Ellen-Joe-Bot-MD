@@ -9,7 +9,7 @@ Evidencia cruda: `data/logs/errors-AAAA-MM-DD.ndjson`.
 |---|---|---|---|
 | INC-001 | Ruido de `libsignal` inunda el log y esconde errores | Alta | Corregida |
 | INC-002 | 53 `catch {}` vacíos sin registro | Alta | Corregida |
-| INC-003 | IA caída: Ellen API `GEMINI_AUTH_INVALID` y delirius `status:false` | Alta | Abierta |
+| INC-003 | IA caída: Ellen API `GEMINI_AUTH_INVALID` y delirius `status:false` | Alta | Corregida |
 | INC-004 | 5.838 archivos legacy en `sessions/principal` | Media | Corregida |
 | INC-005 | `--qr` borra `auth.db` sin backup automático | Alta | Corregida |
 | INC-006 | `casino` e `invoke` ignoran el toggle `.economy off` | Media | Corregida |
@@ -36,9 +36,11 @@ Evidencia cruda: `data/logs/errors-AAAA-MM-DD.ndjson`.
 - **Evidencia (NDJSON):** `ia:ellenApi` → "Sin token Gemini `at`: Google redirige al inicio de sesión" en el grupo `120363428567755944@g.us`.
 - **Evidencia (curl):** `POST https://apiowo.vercel.app/api/gemini` → `{"success":false,"error":{"code":"GEMINI_AUTH_INVALID"}}`; `GET https://api.delirius.online/ia/gptprompt` → `{"status":false,"msg":"Error: Ah ocurrido un error"}`.
 - **Causa raíz:** la cookie/token de Gemini del lado de la API de Ellen caducó y delirius también falla; no queda fallback vivo.
-- **Efecto:** `.ia`, `.gemini` y alias responden "Sin respuesta útil. Repéntelo más tarde."
-- **Acción pendiente:** conseguir `GEMINI_API_KEY` (gratis en `https://aistudio.google.com/apikey`) y llamar a Google directo, o habilitar otro proveedor vivo.
-- [ ] Pendiente
+- **Efecto:** `.ia`, `.gemini` y alias respondían "Sin respuesta útil. Repéntelo más tarde."
+- **Corrección:** se agregó `alyacore` (`https://api.alyacore.xyz/ai/chatgpt`, key de yuta) como tercer fallback tras Ellen y delirius.
+- **Verificación:** `GET` directo → `{"status":true,"result":"ok"}`; comando completo con contexto simulado → `ia` y `gemini` responden "🦈 ok". Reinicio real: conexión y 5 sub-bots OK.
+- **Mejora futura:** `GEMINI_API_KEY` (gratis en `https://aistudio.google.com/apikey`) permitiría no depender de la key de terceros.
+- [x] Corregida y verificada
 
 ### INC-004 — Archivos legacy de sesión
 - **Evidencia:** `sessions/principal` con 5.838 archivos: 782 `device-list-*`, 4.980 `lid-mapping-*`, 47 `identity-*`, 26 `tctoken-*`.
@@ -69,7 +71,7 @@ Evidencia cruda: `data/logs/errors-AAAA-MM-DD.ndjson`.
 
 ### INC-008 — Claves hardcodeadas
 - **Evidencia:** `config/apis.js` define `ELLEN_API_KEY` y `CDN_API_KEY` como fallback literal.
-- **Causa raíz:** valores de ejemplo convertidos en default de producción.
+- **Causa raíz:** valores de ejemplo convertidos en default de producción; ahora también aplica a `ALYACORE_KEY`.
 - **Acción pendiente:** mover a `.env` y quitar el fallback del código.
 - [ ] Pendiente
 
