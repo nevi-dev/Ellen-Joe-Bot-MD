@@ -54,16 +54,27 @@ export default {
     }
     if (!answer) {
       try {
-        const delirius = globalThis.APIs?.delirius;
-        const res = await fetch(
-          `${delirius.url}/ia/gptprompt?text=${encodeURIComponent(text)}&prompt=${encodeURIComponent(sys)}`,
-        );
+        const base = globalThis.ELLEN_API?.base;
+        const key = globalThis.ELLEN_API?.apiKey;
+        const res = await fetch(`${base}/api/deepseek`, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            ...(key ? { 'x-api-key': key } : {}),
+          },
+          body: JSON.stringify({
+            prompt: text,
+            messages: [{ role: 'system', content: sys }, { role: 'user', content: text }],
+          }),
+        });
         const ct = res.headers.get('content-type') || '';
         if (!ct.includes('application/json')) throw new Error('HTML');
         const json = await res.json();
-        if (json?.status && json?.data) answer = String(json.data);
+        if (!res.ok || json.success === false) throw new Error(json.error?.message || json.error || json.message || 'HTTP ' + res.status);
+        if (json.text) answer = String(json.text);
       } catch (e) {
-        logError('debug', 'ia:delirius', e, { chat: msg.chat });
+        logError('debug', 'ia:deepseek', e, { chat: msg.chat });
       }
     }
     if (!answer) {
