@@ -34,15 +34,20 @@ export default {
     body += `› Canal: ${LINKS.channel}\n`;
     body += `› Audios: *${usedPrefix}menuaudios*\n\n`;
     for (const cat of [...by.keys()].sort()) {
-      if (filter && !cat.includes(filter) && !(CAT_LABEL[cat] || '').toLowerCase().includes(filter)) continue;
+      const catMatch = !filter || cat.includes(filter) || (CAT_LABEL[cat] || '').toLowerCase().includes(filter);
       const seen = new Set();
       const lines = [];
+      let total = 0;
       for (const c of by.get(cat)) {
         if (seen.has(c.key)) continue;
+        const names = [...new Set(c.command)].map((n) => `${usedPrefix}${n}`);
+        if (!catMatch && !names.some((n) => n.toLowerCase().includes(filter))) continue;
         seen.add(c.key);
-        lines.push(`› ${usedPrefix}${c.command[0]}${c.description ? ` — ${c.description}` : ''}`);
+        total += names.length;
+        lines.push(`› ${names.join(' · ')}${c.description ? ` — ${c.description}` : ''}`);
       }
-      body += `*${CAT_LABEL[cat] || cat}* (${lines.length})\n${lines.join('\n')}\n\n`;
+      if (!lines.length) continue;
+      body += `*${CAT_LABEL[cat] || cat}* (${total})\n${lines.join('\n')}\n\n`;
     }
     body += `_Ellen Joe · Victoria Housekeeping Co._`;
     try {
