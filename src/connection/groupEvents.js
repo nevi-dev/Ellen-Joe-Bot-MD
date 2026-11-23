@@ -1,6 +1,6 @@
 import db from '#db';
 import { logger } from '#utils/logger.js';
-import { botJidFromSock, cleanJid, jidToNumber, participantPhone, participantLid } from '#utils/jid.js';
+import { botJidFromSock, cleanJid, isThisPrimaryBot, jidToNumber, participantPhone, participantLid } from '#utils/jid.js';
 import { invalidateGroupMeta, setGroupMeta } from '#utils/groupMetaCache.js';
 import { logError } from '#utils/errorLog.js';
 
@@ -80,7 +80,7 @@ export function attachGroupEvents(sock) {
       const chat = db.getChat(anu.id);
       const settings = db.getSettings(botJid);
       if (settings.self) return;
-      if (chat.primaryBot && chat.primaryBot !== botJid) return;
+      if (chat.primaryBot && !isThisPrimaryBot(chat.primaryBot, sock)) return;
 
       const needsMeta =
         (anu.action === 'add' && chat.welcome) ||
@@ -167,7 +167,7 @@ export function attachGroupEvents(sock) {
         const chat = db.getChat(u.id);
         const settings = db.getSettings(botJid);
         if (settings.self || !chat.alerts) continue;
-        if (chat.primaryBot && chat.primaryBot !== botJid) continue;
+        if (chat.primaryBot && !isThisPrimaryBot(chat.primaryBot, sock)) continue;
 
         if (u.subject) {
           await sock.sendMessage(u.id, {

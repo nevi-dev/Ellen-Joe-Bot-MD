@@ -1,6 +1,6 @@
 import db from '#db';
 import { LINKS, PREFIXES } from '#config';
-import { jidToNumber, resolveActionJid, toUserJid } from '#utils/jid.js';
+import { isThisPrimaryBot, jidToNumber, resolveActionJid, toUserJid } from '#utils/jid.js';
 import { matchAudio } from '#services/media.js';
 import { registerFloodHit } from '#utils/floodGuard.js';
 import { logError } from '#utils/errorLog.js';
@@ -131,7 +131,7 @@ export default {
       }
     }
 
-    const primaryOk = !chat.primaryBot || chat.primaryBot === botJid;
+    const primaryOk = !chat.primaryBot || isThisPrimaryBot(chat.primaryBot, sock);
     if (!primaryOk || settings?.self) return;
 
     if (!looksLikeCommand(msg.text, settings) && msg.text && audiosOn(chat)) {

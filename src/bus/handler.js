@@ -5,7 +5,7 @@ import { logger } from '#utils/logger.js';
 import { getCommand, hooks } from '#registry/registry.js';
 import { serializeMessage } from './serialize.js';
 import { resolvePermissions, assertCommandAccess, ensureUserName } from './permissions.js';
-import { botJidFromSock, cleanJid, isLidJid, resolveJidAsync, resolveActionJid } from '#utils/jid.js';
+import { botJidFromSock, cleanJid, isLidJid, isThisPrimaryBot, resolveJidAsync, resolveActionJid } from '#utils/jid.js';
 import { getGroupMeta } from '#utils/groupMetaCache.js';
 
 export function createMessageHandler(sock, { isSubBot = false } = {}) {
@@ -98,7 +98,8 @@ async function processOne(sock, raw, opts) {
 
   if (settings.self && !perms.isOwner && !msg.fromMe) return;
 
-  if (msg.isGroup && chat.primaryBot && chat.primaryBot !== botJid && !perms.isOwner) {
+  const primaryGate = parsed.command !== 'setprimary' && parsed.command !== 'primario';
+  if (msg.isGroup && chat.primaryBot && primaryGate && !isThisPrimaryBot(chat.primaryBot, sock) && !perms.isOwner) {
     return;
   }
 
