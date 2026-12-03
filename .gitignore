@@ -1,6 +1,9 @@
-git-installer.exe
-imagemagick-installer.exe
-node-installer.msi
 node_modules/
-src/database/*.sqlite
-src/database/*.sqlite-*
+sessions/
+tmp/
+*.db
+.env
+.DS_Store
+data/logs/
+*.db-shm
+*.db-wal

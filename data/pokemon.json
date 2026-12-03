@@ -1,0 +1,125 @@
+{
+  "users": {
+    "193849221763209@lid": {
+      "balls": 2,
+      "team": [
+        {
+          "id": 129,
+          "name": "Magikarp",
+          "types": [
+            "agua"
+          ],
+          "tier": 1,
+          "level": 14,
+          "shiny": false,
+          "hp": 35,
+          "maxHp": 35,
+          "atk": 18,
+          "def": 75,
+          "spd": 86
+        }
+      ],
+      "box": [],
+      "lastDaily": 0,
+      "lastWild": null,
+      "lastWildAt": 0,
+      "lastHeal": 0
+    },
+    "50374844163@s.whatsapp.net": {
+      "balls": 3,
+      "team": [],
+      "box": [],
+      "lastDaily": 0,
+      "lastWild": {
+        "id": 27,
+        "name": "Sandshrew",
+        "types": [
+          "tierra"
+        ],
+        "tier": 1,
+        "level": 8,
+        "shiny": false,
+        "hp": 54,
+        "maxHp": 54,
+        "atk": 76,
+        "def": 85,
+        "spd": 35
+      },
+      "lastWildAt": 1796262056798,
+      "lastHeal": 0
+    },
+    "593963822060@s.whatsapp.net": {
+      "balls": 2,
+      "team": [
+        {
+          "id": 10,
+          "name": "Caterpie",
+          "types": [
+            "bicho"
+          ],
+          "tier": 1,
+          "level": 4,
+          "shiny": false,
+          "hp": 41,
+          "maxHp": 41,
+          "atk": 27,
+          "def": 30,
+          "spd": 31
+        }
+      ],
+      "box": [],
+      "lastDaily": 0,
+      "lastWild": null,
+      "lastWildAt": 0,
+      "lastHeal": 0
+    },
+    "5492612643654@s.whatsapp.net": {
+      "balls": 2,
+      "team": [
+        {
+          "id": 63,
+          "name": "Abra",
+          "types": [
+            "psíquico"
+          ],
+          "tier": 2,
+          "level": 37,
+          "shiny": false,
+          "hp": 69,
+          "maxHp": 69,
+          "atk": 56,
+          "def": 43,
+          "spd": 188
+        }
+      ],
+      "box": [],
+      "lastDaily": 0,
+      "lastWild": null,
+      "lastWildAt": 0,
+      "lastHeal": 0
+    },
+    "24309615558877@lid": {
+      "balls": 3,
+      "team": [],
+      "box": [],
+      "lastDaily": 0,
+      "lastWild": {
+        "id": 58,
+        "name": "Growlithe",
+        "types": [
+          "fuego"
+        ],
+        "tier": 1,
+        "level": 1,
+        "shiny": false,
+        "hp": 39,
+        "maxHp": 39,
+        "atk": 44,
+        "def": 30,
+        "spd": 32
+      },
+      "lastWildAt": 1796335605898,
+      "lastHeal": 0
+    }
+  }
+}
