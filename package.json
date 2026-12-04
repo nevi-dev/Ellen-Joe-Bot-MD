@@ -1,6 +1,6 @@
 {
   "name": "ellen-joe-bot-md",
-  "version": "03.12.26",
+  "version": "04.12.26-Relase-Free",
   "description": "Ellen Joe Bot MD — WhatsApp multi-device (Zenless Zone Zero)",
   "type": "module",
   "main": "src/index.js",

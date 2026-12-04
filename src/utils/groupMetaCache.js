@@ -26,6 +26,7 @@ async function resolveParticipants(sock, jid) {
       id: p.id ? String(p.id) : '',
       lid: p.lid ? String(p.lid) : '',
       phoneNumber: p.phoneNumber ? String(p.phoneNumber) : '',
+      admin: p.admin || null,
     }));
     if (participantCache.size >= 600) {
       const oldest = participantCache.keys().next().value;
