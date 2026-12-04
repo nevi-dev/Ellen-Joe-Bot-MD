@@ -40,6 +40,10 @@ async function askAuthMode() {
     logger.success('Sesión encontrada — reconectando…');
     return { pairing: false };
   }
+  if (!input.isTTY) {
+    logger.warn('Sin terminal interactiva · modo QR automático');
+    return { pairing: false };
+  }
   const rl = readline.createInterface({ input, output });
   try {
     console.log('');

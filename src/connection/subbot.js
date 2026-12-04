@@ -25,7 +25,6 @@ import { attachChannelContext } from './channelCtx.js';
 import { logError } from '#utils/errorLog.js';
 
 const silent = pino({ level: 'silent' });
-const MAX_FAILS = 5;
 const MAX_SUBS = 50;
 const retries = new Map();
 const replaced = new Map();
@@ -363,38 +362,21 @@ export async function startSubBot(opts = {}) {
           return;
         }
 
-        const loggedOut = code === DisconnectReason.loggedOut || code === 401 || code === 403;
+                const loggedOut = code === DisconnectReason.loggedOut || code === 401 || code === 403;
         if (loggedOut) {
-          const n = (retries.get(phone) || 0) + 1;
-          retries.set(phone, n);
-          if (n >= MAX_FAILS) {
-            wipeSubSession(phone);
-            db.removeSub(phone);
-            retries.delete(phone);
-            logger.warn(`Sub ${phone} purgado tras logout / ${n} fallos`);
-            return;
-          }
-        }
-
-        if (code === DisconnectReason.loggedOut) {
           wipeSubSession(phone);
           db.removeSub(phone);
           retries.delete(phone);
-          logger.warn(`Sub ${phone} loggedOut · sesión borrada`);
+          logger.warn(`Sub ${phone} desvinculado (${code}) · sesión borrada, hay que revincularlo`);
           return;
         }
 
+        // Fallos de red (500/428/503/…): no se abandona la sesión, se reintenta
+        // siempre con espera creciente mientras el principal siga sin vincular.
         const attempt = (retries.get(phone) || 0) + 1;
         retries.set(phone, attempt);
-        if (attempt >= MAX_FAILS) {
-          wipeSubSession(phone);
-          db.removeSub(phone);
-          retries.delete(phone);
-          logger.warn(`Sub ${phone} sin reconectar tras ${attempt} intentos`);
-          return;
-        }
-
-        logger.warn(`Sub ${phone} cerró (${code}) · reintento ${attempt}/${MAX_FAILS}`);
+        const delay = Math.min(60_000, 3000 * Math.min(attempt, 20));
+        logger.warn(`Sub ${phone} cerró (${code}) · reintento en ${Math.round(delay / 1000)}s (intento ${attempt})`);
         setTimeout(() => {
           startSubBot({
             ...opts,
@@ -402,7 +384,7 @@ export async function startSubBot(opts = {}) {
             notifyConnect: false,
             pairing: false,
           }).catch((e) => logger.error(`Reintento sub ${phone}`, e));
-        }, 4000);
+        }, delay);
       }
     });
 
