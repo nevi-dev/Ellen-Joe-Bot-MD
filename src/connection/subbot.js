@@ -7,7 +7,14 @@ import makeWASocket, {
 import { Boom } from '@hapi/boom';
 import pino from 'pino';
 import qrcode from 'qrcode';
-import { loadSubAuth, wipeSubSession, isSubRegistered, listSubSessionIds, subSessionDir } from './auth.js';
+import {
+  loadSubAuth,
+  wipeSubSession,
+  isSubRegistered,
+  listSubSessionIds,
+  subSessionDir,
+  getPrincipalSessionNumber,
+} from './auth.js';
 import { createMessageHandler } from '#bus/handler.js';
 import { logger } from '#utils/logger.js';
 import { normalizePhone, botJidFromSock, jidToNumber, toUserJid } from '#utils/jid.js';
@@ -31,6 +38,8 @@ function principalNumberSet() {
   const mainJid = botJidFromSock(globalThis.sock);
   const n = jidToNumber(mainJid);
   if (n && !mainJid.endsWith('@lid')) nums.add(String(n));
+  const saved = getPrincipalSessionNumber();
+  if (saved) nums.add(String(saved));
   try {
     for (const s of db.getSubs()) {
       if (s.role === 'principal' && s.id) nums.add(String(s.id).replace(/\D/g, ''));

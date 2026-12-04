@@ -450,7 +450,8 @@ export function syncSubs() {
     if (!num) continue;
     if (row.type === 'Sub' && !getSub(num)) saveSub(num, { owner: row.owner || '', role: 'sub' });
   }
-  saveSub(ROWNER, { role: 'sub' });
+  const rowner = getSub(ROWNER);
+  if (!rowner || rowner.role !== 'principal') saveSub(ROWNER, { role: 'sub' });
   return getSubs();
 }
 

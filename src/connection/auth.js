@@ -1,5 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { BufferJSON } from 'baileys';
 import { SESSIONS, ROWNER } from '#config';
 import { logError } from '#utils/errorLog.js';
 import {
@@ -59,6 +61,36 @@ export function wipeSubSession(userId) {
 
 export function isPrincipalRegistered() {
   return isSessionRegistered(SESSIONS.principal, 'auth.db');
+}
+
+function numberFromCreds(creds) {
+  const id = String(creds?.me?.id || '');
+  if (!id) return '';
+  return id.split(':')[0].replace(/\D/g, '');
+}
+
+// Número de la cuenta principal según las credenciales guardadas.
+// Sirve para reconocer al principal incluso si el socket está desconectado
+// y evitar que se levante como sub-bot (misma cuenta en dos sockets).
+export function getPrincipalSessionNumber() {
+  const dbPath = path.join(SESSIONS.principal, 'auth.db');
+  try {
+    if (fs.existsSync(dbPath)) {
+      const d = new DatabaseSync(dbPath, { readOnly: true });
+      try {
+        const row = d.prepare(`SELECT data FROM auth WHERE id = 'creds'`).get();
+        if (row?.data) return numberFromCreds(JSON.parse(row.data, BufferJSON.reviver));
+      } finally {
+        d.close();
+      }
+      return '';
+    }
+    const legacy = path.join(SESSIONS.principal, 'creds.json');
+    if (!fs.existsSync(legacy)) return '';
+    return numberFromCreds(JSON.parse(fs.readFileSync(legacy, 'utf8'), BufferJSON.reviver));
+  } catch {
+    return '';
+  }
 }
 
 export function promoteSubToPrincipal(userId = ROWNER) {

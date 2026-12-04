@@ -9,7 +9,7 @@ import path from 'node:path';
 import qrcode from 'qrcode-terminal';
 import QRCode from 'qrcode';
 import { Boom } from '@hapi/boom';
-import { loadPrincipalAuth } from './auth.js';
+import { loadPrincipalAuth, wipePrincipalSession, isSubRegistered } from './auth.js';
 import { createMessageHandler } from '#bus/handler.js';
 import { logger } from '#utils/logger.js';
 import { normalizePhone, botJidFromSock, isLidJid, jidToNumber } from '#utils/jid.js';
@@ -17,7 +17,7 @@ import { ROWNER, TMP_DIR } from '#config';
 import db from '#db';
 import { startRollCleanup } from '#services/character.js';
 import { startTmpCleanup } from '#utils/tmpCleanup.js';
-import { restoreSubBots } from './subbot.js';
+import { restoreSubBots, stopSubBot, findSubByUserId } from './subbot.js';
 import { attachGroupEvents } from './groupEvents.js';
 import { attachChannelContext } from './channelCtx.js';
 
@@ -37,6 +37,39 @@ let currentOpts = {};
 let mainStatus = 'idle';
 let lastOpenAt = 0;
 let starting = false;
+let relinkTimer = null;
+let lastRelinkAt = 0;
+
+// Si el mismo número corre como principal y como sub, WhatsApp termina
+// cerrando una de las dos sesiones. Al conectar el principal se descarta
+// cualquier sub-bot que use su mismo número.
+async function dropDuplicateSub(num, jid = '') {
+  if (!num) return false;
+  if (!findSubByUserId(num)) {
+    if (!isSubRegistered(num)) return false;
+  }
+  logger.warn(`Sub-bot duplicado con el número principal (${num}) · se cierra y borra su sesión`);
+  try {
+    await stopSubBot(num, { wipe: true });
+  } catch (e) {
+    logger.error('No se pudo cerrar el sub-bot duplicado', e);
+  }
+  db.saveSub(num, { role: 'principal' });
+  if (jid) db.setSettings(jid, 'type', 'Principal');
+  return true;
+}
+
+function scheduleRelink(opts) {
+  if (relinkTimer) return;
+  mainStatus = 'relinking';
+  relinkTimer = setTimeout(() => {
+    relinkTimer = null;
+    startMainBot({ ...opts }).catch((e) => {
+      logger.error('No se pudo pedir un QR nuevo', e);
+      scheduleReconnect(opts, 0);
+    });
+  }, 3000);
+}
 
 export function getSock() {
   return sock;
@@ -196,6 +229,7 @@ async function bootSocket(opts) {
       db.getSettings(jid);
       const num = jidToNumber(jid);
       if (num && !isLidJid(jid)) {
+        await dropDuplicateSub(num, jid);
         db.saveSub(num, { role: 'principal' });
         db.setSettings(jid, 'type', 'Principal');
       }
@@ -220,11 +254,30 @@ async function bootSocket(opts) {
       sock.__online = false;
       mainStatus = 'closed';
       if (loggedOut) {
-        logger.error('Principal desvinculado por WhatsApp · los subs siguen activos · revincular con npm run qr o npm run pair');
-        logger.warn('Reintentando el principal cada 5 min por si la sesión se restablece');
-      } else {
-        logger.warn(`Conexión cerrada (${code}) · reintento programado`);
+        const num = jidToNumber(botJidFromSock(sock));
+        if (num) db.saveSub(num, { role: 'principal' });
+        const firstLogout = Date.now() - lastRelinkAt > 10 * 60_000;
+        if (firstLogout) {
+          lastRelinkAt = Date.now();
+          logger.error(
+            'WhatsApp cerró la sesión del principal (401) · se respalda y borra la sesión inválida para pedir un QR nuevo',
+          );
+          try {
+            wipePrincipalSession();
+          } catch (e) {
+            logger.error('No se pudo respaldar la sesión inválida', e);
+          }
+          logger.warn('Escanea el QR con WhatsApp › Dispositivos vinculados › Vincular dispositivo');
+          scheduleRelink(opts);
+          return;
+        }
+        mainStatus = 'loggedout';
+        logger.error(
+          'El principal sigue desvinculándose · revisa que ninguna otra instancia use la cuenta · revincular con npm run qr o npm run pair',
+        );
+        return;
       }
+      logger.warn(`Conexión cerrada (${code}) · reintento programado`);
       if (reconnectTimer) return;
       scheduleReconnect(opts, code);
     }
