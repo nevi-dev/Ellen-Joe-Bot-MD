@@ -20,7 +20,7 @@ export const EXT_APIS = {
   lempi: { url: 'https://api.lempi.lat', key: 'montekey28' },
   alyacore: {
     url: (process.env.ALYACORE_URL || 'https://api.alyacore.xyz').replace(/\/$/, ''),
-    key: process.env.ALYACORE_KEY || 'Duarte-zz12',
+    key: process.env.ALYACORE_KEY || 'api-z1kWY',
   },
   yuki: {
     url: (process.env.YUKI_API_URL || 'https://api.yuki-wabot.my.id').replace(/\/$/, ''),

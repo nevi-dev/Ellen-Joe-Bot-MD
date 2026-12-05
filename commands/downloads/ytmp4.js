@@ -1,6 +1,13 @@
 import { searchYouTube } from '#utils/ytSearch.js';
 import { pickMediaUrl } from '#utils/mediaUrl.js';
 import { resolve as ytLibResolve } from '#utils/ytLib.js';
+import {
+  MAX_VIDEO_BYTES,
+  fetchMediaBuffer,
+  safeMediaName,
+  toWhatsAppVideo,
+} from '#utils/mediaSource.js';
+import { logError } from '#utils/errorLog.js';
 
 function ytUrl(input) {
   const s = String(input || '').trim();
@@ -14,11 +21,13 @@ async function searchVideo(q) {
 }
 
 async function readJson(url, opts = {}) {
-  const res = await fetch(url, opts);
+  const res = await fetch(url, { signal: AbortSignal.timeout(45000), ...opts });
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) throw new Error(`respuesta HTML ${res.status}`);
   const json = await res.json();
-  if (json?.status === false || json?.success === false) throw new Error(json?.message || json?.error?.message || 'fuente falló');
+  if (json?.status === false || json?.success === false) {
+    throw new Error(json?.message || json?.error?.message || 'fuente falló');
+  }
   return json;
 }
 
@@ -29,13 +38,15 @@ function firstUrl(payload) {
     payload?.result?.download ||
     payload?.result?.url ||
     payload?.download?.url ||
-    payload?.download
+    payload?.download ||
+    payload?.dl
   );
 }
 
 async function ellenVideo(url) {
   const base = globalThis.ELLEN_API?.base;
   const key = globalThis.ELLEN_API?.apiKey;
+  if (!base) throw new Error('Ellen API sin base');
   const res = await fetch(`${base}/api/youtube`, {
     method: 'POST',
     headers: {
@@ -44,6 +55,7 @@ async function ellenVideo(url) {
       ...(key ? { 'x-api-key': key } : {}),
     },
     body: JSON.stringify({ url, type: 'video', upload: true }),
+    signal: AbortSignal.timeout(180000),
   });
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) throw new Error(`Ellen API HTML ${res.status}`);
@@ -54,80 +66,82 @@ async function ellenVideo(url) {
   return json.data || json;
 }
 
-// Scrappers como lib (fallback si Ellen falla)
-function ytLibSource(url) {
-  return async () => {
-    const res = await ytLibResolve(url, 'video');
-    if (!res?.url) throw new Error('ytlib sin url');
-    return res.url;
-  };
-}
-
-function fallbackVideoSources(url) {
+function videoProviders(url) {
   const apis = globalThis.APIs || {};
-  const out = [ytLibSource(url)];
+  const out = [];
+
   if (apis.alyacore?.url) {
     out.push(async () => {
       const j = await readJson(
         `${apis.alyacore.url}/dl/ytmp4v2?url=${encodeURIComponent(url)}&key=${encodeURIComponent(apis.alyacore.key || '')}`,
       );
-      return firstUrl(j);
+      const d = j?.data || j?.result || j;
+      const u = firstUrl(d);
+      if (!u) throw new Error('alyacore sin url');
+      return { url: u, title: d?.title || j?.title || 'YouTube' };
     });
   }
+
+  out.push(async () => {
+    const data = await ellenVideo(url);
+    const u = firstUrl(data) || data?.video || data?.downloadUrl;
+    if (!u) throw new Error('ellen sin url');
+    return { url: u, title: data?.title || 'ellen' };
+  });
+
+  out.push(async () => {
+    const res = await ytLibResolve(url, 'video');
+    if (!res?.url) throw new Error('ytlib sin url');
+    return { url: res.url, title: res.title || 'ytlib' };
+  });
+
   if (apis.lempi?.url) {
     out.push(async () => {
       const j = await readJson(`${apis.lempi.url}/dl/ytv?url=${encodeURIComponent(url)}&apikey=${apis.lempi.key}`);
-      return firstUrl(j);
+      return { url: firstUrl(j), title: j?.title || 'YouTube' };
     });
   }
   if (apis.vreden?.url) {
     out.push(async () => {
       const j = await readJson(`${apis.vreden.url}/api/v1/ytdl/ytmp4?url=${encodeURIComponent(url)}`);
-      return firstUrl(j?.result || j);
+      return { url: firstUrl(j?.result || j), title: j?.result?.title || 'YouTube' };
     });
   }
   if (apis.zenzxz?.url) {
     out.push(async () => {
       const j = await readJson(`${apis.zenzxz.url}/downloader/ytmp4?url=${encodeURIComponent(url)}`);
-      return firstUrl(j?.result || j);
+      return { url: firstUrl(j?.result || j), title: j?.result?.title || 'YouTube' };
     });
   }
   if (apis.siputzx?.url) {
     out.push(async () => {
       const j = await readJson(`${apis.siputzx.url}/api/d/ytmp4?url=${encodeURIComponent(url)}`);
-      return firstUrl(j?.result || j);
+      return { url: firstUrl(j?.result || j), title: j?.result?.title || 'YouTube' };
     });
   }
   if (apis.ootaizumi?.url) {
     out.push(async () => {
       const j = await readJson(`${apis.ootaizumi.url}/downloader/ytv?url=${encodeURIComponent(url)}`);
-      return firstUrl(j?.result || j);
+      return { url: firstUrl(j?.result || j), title: j?.result?.title || 'YouTube' };
     });
   }
   if (apis.delirius?.url) {
     out.push(async () => {
       const j = await readJson(`${apis.delirius.url}/download/ytmp4?url=${encodeURIComponent(url)}`);
-      return firstUrl(j?.data || j?.result || j);
+      return { url: firstUrl(j?.data || j?.result || j), title: j?.data?.title || 'YouTube' };
     });
   }
+
   return out;
 }
 
 async function resolveVideo(url) {
   const attempts = [];
-  try {
-    const data = await ellenVideo(url);
-    const u = firstUrl(data) || data?.video || data?.downloadUrl;
-    if (u) return { url: u, title: data?.title || 'ellen', source: 'ellen' };
-    attempts.push('ellen sin url');
-  } catch (e) {
-    attempts.push(`ellen: ${e.message}`);
-  }
-  for (const fn of fallbackVideoSources(url)) {
+  for (const fn of videoProviders(url)) {
     try {
-      const u = await fn();
-      if (u) return { url: u, title: 'ellen', source: 'fallback' };
-      attempts.push('fallback sin url');
+      const res = await fn();
+      if (res?.url) return res;
+      attempts.push('fuente sin url');
     } catch (e) {
       attempts.push(e.message);
     }
@@ -160,6 +174,7 @@ export default {
         return msg.reply(`🦈 No encontré nada para *${text}*.\n› ${e.message}`);
       }
     }
+
     let out;
     try {
       out = await resolveVideo(url);
@@ -169,17 +184,24 @@ export default {
         `🦈 No pude bajar el video.\n› Fuentes: ${e.message}\n› Prueba más tarde o con otra URL.`,
       );
     }
+
     try {
+      const media = await fetchMediaBuffer(out.url, { maxBytes: MAX_VIDEO_BYTES });
+      const video = await toWhatsAppVideo(media);
       await sock.sendMessage(
         msg.chat,
         {
-          video: { url: out.url },
+          video: video.buffer,
+          mimetype: 'video/mp4',
+          fileName: safeMediaName(title || out.title, 'mp4'),
           caption: `🦈 *${title || out.title || 'YouTube'}*`,
         },
         { quoted: msg },
       );
       await msg.react('🦈');
     } catch (e) {
+      logError('warn', 'ytmp4.send', e, { url: out.url });
+      await msg.react('✖️');
       return msg.reply(`🦈 El video llegó roto (${e.message}).`);
     }
   },

@@ -19,6 +19,24 @@ function contextBlock({ settings, isGroup, groupMetadata, pushName, user, isOwne
 Trata al usuario acorde a su rol: cercano y leal con el creador, correcto con el resto.`;
 }
 
+async function askAlyacore(payload, chat) {
+  const alyacore = globalThis.APIs?.alyacore;
+  if (!alyacore?.url) return '';
+  try {
+    const res = await fetch(
+      `${alyacore.url}/ai/chatgpt?text=${encodeURIComponent(payload)}&key=${encodeURIComponent(alyacore.key || '')}`,
+      { signal: AbortSignal.timeout(60000) },
+    );
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) throw new Error('HTML');
+    const json = await res.json();
+    return json?.status && json.result ? String(json.result) : '';
+  } catch (e) {
+    logError('debug', 'gemini:alyacore', e, { chat });
+    return '';
+  }
+}
+
 export default {
   command: ['gemini', 'gem'],
   category: 'ai',
@@ -39,7 +57,11 @@ export default {
     const sys = `${TRAITS}\n\n${contextBlock({ settings: ctx.settings, isGroup: msg.isGroup, groupMetadata: ctx.groupMetadata, pushName: msg.pushName, user, isOwner, isAdmin, isRowner, sender: msg.sender })}`;
     const base = globalThis.ELLEN_API?.base;
     const key = globalThis.ELLEN_API?.apiKey;
-    let answer = '';
+    let answer = genImg ? '' : await askAlyacore(`${sys}\n\nUsuario: ${text}`, msg.chat);
+    if (answer) {
+      await msg.react('🦈');
+      return msg.reply(`🦈 ${answer}`);
+    }
     try {
       if (genImg) {
         const res = await fetch(`${base}/api/image`, {
@@ -112,21 +134,6 @@ export default {
         if (json.text) answer = String(json.text);
       } catch (e) {
         logError('debug', 'gemini:deepseek', e, { chat: msg.chat });
-      }
-    }
-    if (!answer) {
-      try {
-        const alyacore = globalThis.APIs?.alyacore;
-        const payload = `${sys}\n\nUsuario: ${text}`;
-        const res = await fetch(
-          `${alyacore.url}/ai/chatgpt?text=${encodeURIComponent(payload)}&key=${encodeURIComponent(alyacore.key || '')}`,
-        );
-        const ct = res.headers.get('content-type') || '';
-        if (!ct.includes('application/json')) throw new Error('HTML');
-        const json = await res.json();
-        if (json?.status && json.result) answer = String(json.result);
-      } catch (e) {
-        logError('debug', 'gemini:alyacore', e, { chat: msg.chat });
       }
     }
     if (!answer) {

@@ -1,8 +1,9 @@
 import { Sticker, StickerTypes } from 'wa-sticker-formatter';
 import { BRAND } from '#config';
 import { sendStickerPack } from '#services/stickerPack.js';
+import { logError } from '#utils/errorLog.js';
 
-const MAX_STICKERS = 20;
+const MAX_STICKERS = 30;
 
 async function readJson(url, opts = {}) {
   const res = await fetch(url, { ...opts, signal: AbortSignal.timeout(30000) });
@@ -44,7 +45,7 @@ async function mapLimit(items, limit, fn) {
 }
 
 export default {
-  command: ['stickers', 'stickerly', 'stikerly'],
+  command: ['stickers', 'stickerly', 'stikerly', 'spack', 'stickersearch', 'buscars'],
   category: 'stickers',
   description: 'Buscar un pack de stickerly y enviarlo.',
   run: async ({ msg, sock, usedPrefix, command, text }) => {
@@ -115,7 +116,8 @@ export default {
             stickers: stickerBuffers,
           });
           sent = stickerBuffers.length;
-        } catch {
+        } catch (e) {
+          logError('warn', 'stickers.pack', e, { pack: name });
           for (const buf of stickerBuffers) {
             try {
               await sock.sendMessage(msg.chat, { sticker: buf });
