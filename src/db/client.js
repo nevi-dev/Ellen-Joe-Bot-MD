@@ -153,6 +153,7 @@ export const defChat = {
   warnLimit: 3,
   audios: 1,
   rolls: '{}',
+  offBots: '[]',
 };
 
 export const defChatUser = {
@@ -252,7 +253,8 @@ export function initDB() {
       antistatus INTEGER DEFAULT 0,
       warnLimit INTEGER DEFAULT 3,
       audios INTEGER DEFAULT 1,
-      rolls TEXT DEFAULT '{}'
+      rolls TEXT DEFAULT '{}',
+      offBots TEXT DEFAULT '[]'
     );
     CREATE TABLE IF NOT EXISTS lid_map (
       lid TEXT PRIMARY KEY,
@@ -398,6 +400,7 @@ export function migrateExtraColumns() {
   ensureColumns('chats', {
     warnLimit: 'INTEGER DEFAULT 3',
     audios: 'INTEGER DEFAULT 1',
+    offBots: "TEXT DEFAULT '[]'",
   });
   syncSubs();
 }
@@ -569,8 +572,8 @@ export function getChat(id) {
   let chat = stmt('SELECT * FROM chats WHERE id = ?').get(id);
   if (!chat) {
     stmt(
-      `INSERT OR IGNORE INTO chats (id, isBanned, welcome, goodbye, sWelcome, sGoodbye, nsfw, alerts, gacha, economy, adminonly, primaryBot, antilinks, antistatus, warnLimit, audios, rolls)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR IGNORE INTO chats (id, isBanned, welcome, goodbye, sWelcome, sGoodbye, nsfw, alerts, gacha, economy, adminonly, primaryBot, antilinks, antistatus, warnLimit, audios, rolls, offBots)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       defChat.isBanned,
@@ -589,14 +592,44 @@ export function getChat(id) {
       defChat.warnLimit,
       defChat.audios,
       defChat.rolls,
+      defChat.offBots,
     );
     chat = stmt('SELECT * FROM chats WHERE id = ?').get(id);
   }
   chat.rolls = parseJSON(chat.rolls, {});
+  chat.offBots = parseJSON(chat.offBots, []);
   cacheSet(ck, chat);
   const out = cloneRow(chat);
   out.rolls = { ...chat.rolls };
+  out.offBots = Array.isArray(chat.offBots) ? [...chat.offBots] : [];
   return out;
+}
+
+function botNumber(value) {
+  return String(value || '').replace(/\D/g, '');
+}
+
+/** ¿ESTE bot está apagado en este chat? El estado se guarda por número de bot. */
+export function isBotOff(chatId, botJid) {
+  if (!chatId) return false;
+  const num = botNumber(botJid);
+  if (!num) return false;
+  const list = getChat(chatId).offBots;
+  return Array.isArray(list) && list.map(String).includes(num);
+}
+
+/** Apaga/enciende SOLO el bot indicado; los demás bots del grupo no se tocan. */
+export function setBotOff(chatId, botJid, off = true) {
+  if (!chatId) return null;
+  const num = botNumber(botJid);
+  if (!num) return getChat(chatId);
+  const chat = getChat(chatId);
+  const list = new Set((Array.isArray(chat.offBots) ? chat.offBots : []).map(String));
+  if (off) list.add(num);
+  else list.delete(num);
+  setChat(chatId, 'offBots', JSON.stringify([...list]));
+  if (!off) setChat(chatId, 'isBanned', 0);
+  return getChat(chatId);
 }
 
 export function setChat(id, field, val) {
@@ -1221,6 +1254,8 @@ const api = {
   patchUser,
   getChat,
   setChat,
+  isBotOff,
+  setBotOff,
   getChatUser,
   setChatUser,
   patchChatUser,

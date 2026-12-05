@@ -42,6 +42,10 @@ function schedule(task) {
   drain();
 }
 
+export function isBotOffInChat(chat, chatId, botJid) {
+  return Number(chat?.isBanned) === 1 || db.isBotOff(chatId, botJid);
+}
+
 export function createMessageHandler(sock, { isSubBot = false } = {}) {
   return async (messages) => {
     for (const raw of messages) schedule(() => processOne(sock, raw, { isSubBot }));
@@ -121,9 +125,11 @@ async function processOne(sock, raw, opts) {
   });
 
   const chat = db.getChat(msg.chat);
-  if (chat.isBanned && !perms.isOwner) {
+  // Apagado POR BOT: isBanned queda como apagado global heredado.
+  const botOff = isBotOffInChat(chat, msg.chat, botJid);
+  if (botOff && !perms.isOwner) {
     const adminToggle =
-      perms.isAdmin && /^[./#]\s*(bot|boton|botoff|botapagar|botencender)\b/i.test(msg.text || '');
+      perms.isAdmin && /^[./#!]\s*(bot|boton|botoff|botapagar|botencender)\b/i.test(msg.text || '');
     if (!adminToggle) return;
   }
 
