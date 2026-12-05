@@ -1,7 +1,6 @@
 import makeWASocket, {
   Browsers,
   DisconnectReason,
-  fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
 } from 'baileys';
 import pino from 'pino';
@@ -20,6 +19,7 @@ import { startTmpCleanup } from '#utils/tmpCleanup.js';
 import { restoreSubBots, stopSubBot, findSubByUserId } from './subbot.js';
 import { attachGroupEvents } from './groupEvents.js';
 import { attachChannelContext } from './channelCtx.js';
+import { resolveWaVersion } from '#utils/waVersion.js';
 
 const silent = pino({ level: 'silent' });
 const startedAt = Date.now();
@@ -161,7 +161,7 @@ function startWatchdog() {
 }
 
 async function bootSocket(opts) {
-  const { version } = await fetchLatestBaileysVersion();
+  const version = await resolveWaVersion();
   const { state, saveCreds } = await loadPrincipalAuth();
 
   sock = makeWASocket({

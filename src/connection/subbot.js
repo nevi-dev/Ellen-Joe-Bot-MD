@@ -1,7 +1,6 @@
 import makeWASocket, {
   Browsers,
   DisconnectReason,
-  fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
 } from 'baileys';
 import { Boom } from '@hapi/boom';
@@ -23,6 +22,7 @@ import { ROWNER } from '#config';
 import { attachGroupEvents } from './groupEvents.js';
 import { attachChannelContext } from './channelCtx.js';
 import { logError } from '#utils/errorLog.js';
+import { resolveWaVersion } from '#utils/waVersion.js';
 
 const silent = pino({ level: 'silent' });
 const MAX_SUBS = 50;
@@ -198,7 +198,7 @@ export async function startSubBot(opts = {}) {
   let qrSent = false;
 
   try {
-    const { version } = await fetchLatestBaileysVersion();
+    const version = await resolveWaVersion();
     const { state, saveCreds } = await loadSubAuth(phone);
 
     const sock = makeWASocket({
