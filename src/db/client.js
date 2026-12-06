@@ -445,6 +445,24 @@ export function setSubRole(id, role) {
   return saveSub(id, { role: role === 'principal' ? 'principal' : 'sub' });
 }
 
+export function setPrincipalSub(id) {
+  getDb();
+  const num = String(id || '').replace(/\D/g, '');
+  for (const row of stmt("SELECT id FROM subs WHERE role = 'principal'").all()) {
+    if (num && row.id === num) continue;
+    stmt("UPDATE subs SET role = 'sub', updated_at = ? WHERE id = ?").run(Date.now(), row.id);
+  }
+  if (!num) return null;
+  return saveSub(num, { role: 'principal' });
+}
+
+export function demotePrincipal(id) {
+  getDb();
+  const num = String(id || '').replace(/\D/g, '');
+  if (!num) return false;
+  return stmt("UPDATE subs SET role = 'sub', updated_at = ? WHERE id = ? AND role = 'principal'").run(Date.now(), num).changes > 0;
+}
+
 export function syncSubs() {
   getDb();
   const rows = stmt('SELECT id, owner, type FROM settings').all();
@@ -1282,6 +1300,8 @@ const api = {
   saveSub,
   removeSub,
   setSubRole,
+  setPrincipalSub,
+  demotePrincipal,
   syncSubs,
   migrateUserLidToReal,
   countryCodeFromJid,

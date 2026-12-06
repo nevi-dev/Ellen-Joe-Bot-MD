@@ -8,7 +8,7 @@ import {
   proto,
   sha256,
   unixTimestampSeconds,
-} from 'baileys';
+} from '@nevi-dev/Ellen-Bails';
 import { isAnimatedWebp } from '#utils/webp.js';
 
 const MAX_PACK_STICKERS = 60;

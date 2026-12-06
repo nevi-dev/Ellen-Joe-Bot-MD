@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { BufferJSON } from 'baileys';
+import { BufferJSON } from '@nevi-dev/Ellen-Bails';
 import { SESSIONS, ROWNER } from '#config';
 import { logError } from '#utils/errorLog.js';
 import {

@@ -15,6 +15,7 @@ import {
   isPrincipalRegistered,
   wipePrincipalSession,
   promoteSubToPrincipal,
+  getPrincipalSessionNumber,
 } from '#connection/auth.js';
 
 installGlobalApis();
@@ -92,6 +93,9 @@ async function main() {
 
   const promoted = promoteSubToPrincipal();
   if (promoted) logger.success(`Sesión ${promoted} promovida a cuenta principal.`);
+
+  const activePrincipal = getPrincipalSessionNumber();
+  db.setPrincipalSub(activePrincipal);
 
   const auth = await askAuthMode();
   await startMainBot(auth);

@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { prepareWAMessageMedia, proto } from 'baileys';
+import { prepareWAMessageMedia, proto } from '@nevi-dev/Ellen-Bails';
 import { TMP_DIR } from '#config';
 
 const execFileAsync = promisify(execFile);

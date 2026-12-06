@@ -2,7 +2,8 @@ import makeWASocket, {
   Browsers,
   DisconnectReason,
   makeCacheableSignalKeyStore,
-} from 'baileys';
+  proto,
+} from '@nevi-dev/Ellen-Bails';
 import pino from 'pino';
 import path from 'node:path';
 import qrcode from 'qrcode-terminal';
@@ -20,6 +21,7 @@ import { restoreSubBots, stopSubBot, findSubByUserId } from './subbot.js';
 import { attachGroupEvents } from './groupEvents.js';
 import { attachChannelContext } from './channelCtx.js';
 import { resolveWaVersion } from '#utils/waVersion.js';
+import ellenLogger from '#utils/ellenLog.js';
 
 const silent = pino({ level: 'silent' });
 const startedAt = Date.now();
@@ -39,6 +41,9 @@ let lastOpenAt = 0;
 let starting = false;
 let relinkTimer = null;
 let lastRelinkAt = 0;
+let bootStartedAt = 0;
+let wsClosedStreak = 0;
+let pairingPending = false;
 
 // Si el mismo número corre como principal y como sub, WhatsApp termina
 // cerrando una de las dos sesiones. Al conectar el principal se descarta
@@ -54,9 +59,49 @@ async function dropDuplicateSub(num, jid = '') {
   } catch (e) {
     logger.error('No se pudo cerrar el sub-bot duplicado', e);
   }
-  db.saveSub(num, { role: 'principal' });
+  db.setPrincipalSub(num);
   if (jid) db.setSettings(jid, 'type', 'Principal');
   return true;
+}
+
+// Baileys 7 puede devolver el JID propio como @lid (sin teléfono). Si eso pasa,
+// el número del principal se resolvía vacío y se saltaba el cierre del sub-bot
+// duplicado (dos sockets con la misma cuenta = mensajes que se pierden).
+async function resolvePrincipalNumber(sock, jid = '') {
+  if (jid && !isLidJid(jid)) {
+    const num = jidToNumber(jid);
+    if (num) return num;
+  }
+  const phone = normalizePhone(sock?.user?.phoneNumber || '');
+  if (phone) return phone;
+  try {
+    const lid = sock?.user?.lid || (isLidJid(jid) ? jid : '');
+    const pn = await sock?.signalRepository?.lidMapping?.getPNForLID?.(lid);
+    const num = jidToNumber(pn || '');
+    if (num) return num;
+  } catch {
+    // sin mapeo LID→PN disponible todavía
+  }
+  return '';
+}
+
+// Deja rastro periódico de la salud del stream y del rendimiento de la caché
+// para poder demostrar en los logs que el watchdog está trabajando.
+let healthTimer = null;
+function startHealthReport(sock) {
+  if (healthTimer) clearInterval(healthTimer);
+  healthTimer = setInterval(() => {
+    try {
+      const s = sock.ellen?.stats();
+      if (!s) return;
+      logger.debug(
+        `Salud · idle ${Math.round(s.health.idleMs / 1000)}s · sondas ${s.health.probesOk}/${s.health.probes} · reciclados ${s.health.reconnects} · p95 consultas ${s.health.latency.p95}ms · caché grupos ${s.caches.group.hitRate}% (${s.caches.group.size})`,
+      );
+    } catch (e) {
+      logger.debug('Salud · no se pudo leer el snapshot', e);
+    }
+  }, 15 * 60_000);
+  healthTimer.unref?.();
 }
 
 function scheduleRelink(opts) {
@@ -125,7 +170,10 @@ function scheduleReconnect(opts, code) {
   } else {
     replacedAttempts = 0;
   }
-  const base = replaced ? 60000 : loggedOut ? 300000 : code === 503 || code === 408 ? 8000 : 3000;
+  // WhatsApp recicla los streams (~cada 50 min) y corta con 500; estos cortes
+  // son normales y deben volver lo antes posible, no convertirse en una espera
+  // de minutos con el bot mudo.
+  const base = replaced ? 60000 : loggedOut ? 300000 : code === 503 || code === 408 ? 8000 : code === 500 || code === 428 ? 1200 : 2500;
   const delay = Math.min(loggedOut ? 300000 : 60000, base * Math.max(1, reconnectAttempts));
   reconnectAttempts += 1;
   logger.info(`Reconectando en ${Math.round(delay / 1000)}s…`);
@@ -143,6 +191,7 @@ export async function startMainBot(opts = {}) {
   starting = true;
   currentOpts = opts;
   mainStatus = 'starting';
+  bootStartedAt = Date.now();
   try {
     return await bootSocket(opts);
   } finally {
@@ -150,14 +199,50 @@ export async function startMainBot(opts = {}) {
   }
 }
 
+// Este watchdog cubre los tres estados en los que el principal se quedaba mudo
+// para siempre: socket que nunca abre (status 'starting' eterno), socket que se
+// cree conectado con el websocket cerrado y caída sin reintento programado.
 function startWatchdog() {
   if (watchdogTimer) return;
   watchdogTimer = setInterval(() => {
-    if (mainStatus !== 'closed' || reconnectTimer || starting) return;
+    if (reconnectTimer) return;
+
+    // En modo pairing el socket espera a que una persona escriba el código en
+    // su teléfono (y el código se refresca cada 45 s). No es un arranque
+    // colgado: si el watchdog lo cortaba a los 100 s, el emparejamiento moría
+    // justo cuando el usuario iba a meter el código.
+    if (pairingPending) return;
+
+    if (mainStatus === 'starting' && Date.now() - bootStartedAt > 100000) {
+      logger.error('El principal no abrió en 100s · se descarta el socket y se reintenta');
+      starting = false;
+      try {
+        sock?.ws?.close?.();
+        sock?.end?.(new Boom('Arranque colgado', { statusCode: DisconnectReason.connectionLost }));
+      } catch {}
+      scheduleReconnect(currentOpts, DisconnectReason.connectionLost);
+      return;
+    }
+
+    if (mainStatus === 'open' && !sock?.ws?.isOpen) {
+      wsClosedStreak += 1;
+      if (wsClosedStreak >= 2) {
+        wsClosedStreak = 0;
+        logger.warn('El principal se cree conectado pero el websocket está cerrado · reconectando');
+        sock.__online = false;
+        mainStatus = 'closed';
+        scheduleReconnect(currentOpts, 500);
+      }
+      return;
+    }
+    wsClosedStreak = 0;
+
+    if (mainStatus !== 'closed' || starting) return;
     if (Date.now() - (lastOpenAt || startedAt) < 120000) return;
     logger.warn('Principal sin reconexión pendiente · reiniciando socket');
     startMainBot(currentOpts).catch((e) => logger.error('Watchdog del principal falló', e));
-  }, 60000);
+  }, 15000);
+  watchdogTimer.unref?.();
 }
 
 async function bootSocket(opts) {
@@ -173,13 +258,17 @@ async function bootSocket(opts) {
     logger: silent,
     printQRInTerminal: false,
     syncFullHistory: false,
-    shouldSyncHistoryMessage: () => false,
+    // No cortar TODA la sincronización: sin ella Baileys no recibe los mapeos
+    // LID↔teléfono iniciales y termina con sesiones desincronizadas (Bad MAC) y
+    // mensajes que nunca llegan. El default solo excluye el historial FULL.
+    shouldSyncHistoryMessage: ({ syncType }) => syncType !== proto.HistorySync.HistorySyncType.FULL,
     fireInitQueries: false,
     markOnlineOnConnect: false,
     keepAliveIntervalMs: 30000,
     connectTimeoutMs: 20000,
     shouldIgnoreJid: (jid) => String(jid).endsWith('@broadcast'),
     browser: Browsers.ubuntu('Chrome'),
+    ellen: { label: 'principal', logger: ellenLogger('principal') },
   });
 
   const onMessage = createMessageHandler(sock, { isSubBot: false });
@@ -219,21 +308,34 @@ async function bootSocket(opts) {
     }
     if (connection === 'open') {
       stopPairingRefresh();
+      pairingPending = false;
       sock.__online = true;
       mainStatus = 'open';
+      wsClosedStreak = 0;
       lastOpenAt = Date.now();
       reconnectAttempts = 0;
       replacedAttempts = 0;
       openedAt = Date.now();
       const jid = botJidFromSock(sock);
       db.getSettings(jid);
-      const num = jidToNumber(jid);
-      if (num && !isLidJid(jid)) {
-        await dropDuplicateSub(num, jid);
-        db.saveSub(num, { role: 'principal' });
+      const num = await resolvePrincipalNumber(sock, jid);
+      if (num) {
+        const pnJid = `${num}@s.whatsapp.net`;
+        await dropDuplicateSub(num, pnJid);
+        db.setPrincipalSub(num);
         db.setSettings(jid, 'type', 'Principal');
+        db.setSettings(pnJid, 'type', 'Principal');
       }
+      // WhatsApp no entregaba tráfico *en vivo* al principal mientras el
+      // servidor lo seguía viendo "offline": solo llegaban lotes `append` con
+      // mensajes viejos y el chat quedaba mudo. Anunciar presencia al abrir
+      // marca el stream como activo y destraba la entrega.
+      sock.sendPresenceUpdate('available').catch((e) => logger.debug('principal:presencia', e));
       logger.success(`Conectada · ${jid}`);
+      if (sock.ellen) {
+        logger.info(`Ellen-Bails ${sock.ellen.version} · caché + watchdog activos`);
+        startHealthReport(sock);
+      }
       if (!rollCleanupStarted) {
         rollCleanupStarted = true;
         startRollCleanup();
@@ -253,9 +355,18 @@ async function bootSocket(opts) {
       stopPairingRefresh();
       sock.__online = false;
       mainStatus = 'closed';
+      if (opts.pairing && !sock.authState?.creds?.registered) {
+        // El código caducó o el intento se cortó: se vuelve a pedir otro sin
+        // borrar nada ni entrar en el estado muerto de 'loggedout'.
+        pairingPending = true;
+        reconnectAttempts = 0;
+        logger.warn(`Pairing cortado (${code}) · pidiendo otro código…`);
+        scheduleReconnect(opts, 0);
+        return;
+      }
       if (loggedOut) {
         const num = jidToNumber(botJidFromSock(sock));
-        if (num) db.saveSub(num, { role: 'principal' });
+        if (num) db.demotePrincipal(num);
         const firstLogout = Date.now() - lastRelinkAt > 10 * 60_000;
         if (firstLogout) {
           lastRelinkAt = Date.now();
@@ -285,16 +396,20 @@ async function bootSocket(opts) {
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify' && type !== 'append') return;
+    const cutoff = Math.min(startedAt, openedAt) - 120000;
     const fresh = messages.filter((m) => {
       const ts = Number(m?.messageTimestamp || 0) * 1000;
-      return !ts || ts >= Math.min(startedAt, openedAt) - 120000;
+      return !ts || ts >= cutoff;
     });
     if (fresh.length) await onMessage(fresh);
   });
 
   if (opts.pairing && opts.phoneNumber) {
     const phone = normalizePhone(opts.phoneNumber);
-    if (!state.creds.registered) startPairingRefresh(sock, phone);
+    pairingPending = !state.creds.registered;
+    if (pairingPending) startPairingRefresh(sock, phone);
+  } else {
+    pairingPending = false;
   }
 
   globalThis.sock = sock;

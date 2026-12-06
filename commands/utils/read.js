@@ -1,4 +1,4 @@
-import { downloadMediaMessage } from 'baileys';
+import { downloadMediaMessage } from '@nevi-dev/Ellen-Bails';
 import { downloadQuotedOrOwnMedia, pickMediaNode, getQuotedOrOwnMessage } from '#services/downloadMedia.js';
 
 const SILENT_LOGGER = {

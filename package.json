@@ -1,6 +1,6 @@
 {
   "name": "ellen-joe-bot-md",
-  "version": "04.12.26-Relase-Free",
+  "version": "06.12.26-Relase-Free",
   "description": "Ellen Joe Bot MD — WhatsApp multi-device (Zenless Zone Zero)",
   "type": "module",
   "main": "src/index.js",
@@ -28,7 +28,7 @@
   "dependencies": {
     "@hapi/boom": "^10.0.1",
     "axios": "^1.7.9",
-    "baileys": "github:WhiskeySockets/Baileys",
+    "@nevi-dev/Ellen-Bails": "github:nevi-dev/Ellen-Bails",
     "chalk": "^5.4.1",
     "cheerio": "^1.2.0",
     "file-type": "^19.6.0",

@@ -1,4 +1,4 @@
-import { fetchLatestBaileysVersion, fetchLatestWaWebVersion } from 'baileys';
+import { fetchLatestBaileysVersion, fetchLatestWaWebVersion } from '@nevi-dev/Ellen-Bails';
 import { logError } from '#utils/errorLog.js';
 
 // Cabeceras mínimas para que web.whatsapp.com/sw.js no responda 400.

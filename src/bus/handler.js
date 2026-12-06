@@ -19,16 +19,30 @@ import {
 import { getGroupMeta, getGroupParticipants } from '#utils/groupMetaCache.js';
 import { resolveUserIdentityForSender, mentionToSend, invalidateLidCache } from '#utils/lidUser.js';
 
-const groupParticipantsCache = new Map();
 const pending = [];
 const MAX_ACTIVE = 4;
+// Un comando colgado (descarga, IA, API externa) no puede acaparar los slots
+// para siempre: con los 4 ocupados el bot quedaba mudo aunque el socket
+// estuviera perfectamente conectado.
+const TASK_TIMEOUT_MS = 120_000;
 let active = 0;
+
+function runTask(task) {
+  let timer = null;
+  return Promise.race([
+    Promise.resolve().then(task),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`tarea colgada +${TASK_TIMEOUT_MS / 1000}s`)), TASK_TIMEOUT_MS);
+      timer.unref?.();
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 function drain() {
   while (active < MAX_ACTIVE && pending.length) {
     const task = pending.shift();
     active += 1;
-    task()
+    runTask(task)
       .catch((e) => logger.error('Error procesando mensaje', e))
       .finally(() => {
         active -= 1;
@@ -48,7 +62,9 @@ export function isBotOffInChat(chat, chatId, botJid) {
 
 export function createMessageHandler(sock, { isSubBot = false } = {}) {
   return async (messages) => {
-    for (const raw of messages) schedule(() => processOne(sock, raw, { isSubBot }));
+    for (const raw of messages) {
+      schedule(() => processOne(sock, raw, { isSubBot }));
+    }
   };
 }
 
@@ -65,14 +81,11 @@ async function processOne(sock, raw, opts) {
   let participants = [];
   if (msg.isGroup) {
     groupMetadata = await getGroupMeta(sock, msg.chat);
-    const pKey = msg.chat;
-    const cachedP = groupParticipantsCache.get(pKey);
-    if (cachedP && Date.now() - cachedP.at < 60_000) {
-      participants = cachedP.list;
-    } else {
-      participants = await getGroupParticipants(sock, msg.chat);
-      groupParticipantsCache.set(pKey, { at: Date.now(), list: participants });
-    }
+    // Una sola caché de participantes (la de groupMetaCache), que sí se
+    // invalida cuando alguien es promovido o degradado. Antes había una segunda
+    // caché local de 60s aquí y por eso decía "no eres admin" al recién
+    // promovido.
+    participants = await getGroupParticipants(sock, msg.chat);
 
     for (const p of participants) {
       const lid = p.lid ? cleanJid(p.lid) : '';
@@ -216,6 +229,36 @@ async function processOne(sock, raw, opts) {
       logger.debug('handler:comandoInexistente', e);
     }
     return;
+  }
+
+  // Verificación de admin a prueba de caché: si el mensaje llegó justo después
+  // de una promoción y la caché aún no se enteró, se consulta el grupo en vivo
+  // antes de negar el comando.
+  if (
+    msg.isGroup &&
+    (cmd.admin || cmd.botAdmin) &&
+    (!perms.isAdmin || (cmd.botAdmin && !perms.botAdmin))
+  ) {
+    try {
+      const fresh = await getGroupParticipants(sock, msg.chat, { fresh: true });
+      if (fresh?.length) {
+        const retry = resolvePermissions({
+          sock,
+          sender: msg.sender,
+          isGroup: msg.isGroup,
+          participants: fresh,
+          settings,
+        });
+        perms.isAdmin = retry.isAdmin;
+        perms.botAdmin = retry.botAdmin;
+        participants = fresh;
+        ctxBase.participants = fresh;
+        ctxBase.isAdmin = retry.isAdmin;
+        ctxBase.botAdmin = retry.botAdmin;
+      }
+    } catch (e) {
+      logger.debug('handler:adminFresco', e);
+    }
   }
 
   const access = assertCommandAccess(cmd, perms, { isGroup: msg.isGroup });

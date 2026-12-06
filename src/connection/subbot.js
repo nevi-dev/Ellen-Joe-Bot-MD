@@ -2,7 +2,8 @@ import makeWASocket, {
   Browsers,
   DisconnectReason,
   makeCacheableSignalKeyStore,
-} from 'baileys';
+  proto,
+} from '@nevi-dev/Ellen-Bails';
 import { Boom } from '@hapi/boom';
 import pino from 'pino';
 import qrcode from 'qrcode';
@@ -17,6 +18,7 @@ import {
 import { createMessageHandler } from '#bus/handler.js';
 import { logger } from '#utils/logger.js';
 import { normalizePhone, botJidFromSock, jidToNumber, toUserJid } from '#utils/jid.js';
+import ellenLogger from '#utils/ellenLog.js';
 import db from '#db';
 import { ROWNER } from '#config';
 import { attachGroupEvents } from './groupEvents.js';
@@ -210,13 +212,15 @@ export async function startSubBot(opts = {}) {
       logger: silent,
       printQRInTerminal: false,
       syncFullHistory: false,
-      shouldSyncHistoryMessage: () => false,
+      // igual que el principal: mantener los mapeos LID iniciales
+      shouldSyncHistoryMessage: ({ syncType }) => syncType !== proto.HistorySync.HistorySyncType.FULL,
       fireInitQueries: false,
       markOnlineOnConnect: false,
       keepAliveIntervalMs: 30000,
       connectTimeoutMs: 20000,
       shouldIgnoreJid: (jid) => String(jid).endsWith('@broadcast'),
       browser: Browsers.ubuntu('Chrome'),
+      ellen: { label: `sub:${phone}`, logger: ellenLogger(`sub:${phone}`) },
     });
 
     sock.userId = phone;
@@ -303,6 +307,7 @@ export async function startSubBot(opts = {}) {
       }
 
       if (connection === 'open') {
+        clearTimeout(sock.__bootGuard);
         sock.__online = true;
         retries.delete(phone);
         replaced.delete(phone);
@@ -331,6 +336,7 @@ export async function startSubBot(opts = {}) {
       }
 
       if (connection === 'close') {
+        clearTimeout(sock.__bootGuard);
         const code = new Boom(lastDisconnect?.error)?.output?.statusCode;
         sock.__online = false;
         detachSock(sock);
@@ -362,6 +368,21 @@ export async function startSubBot(opts = {}) {
           return;
         }
 
+        // Pairing pendiente: esperar a que la persona escriba el código es
+        // normal, no un socket muerto. Al caducar o cortarse se pide otro en
+        // vez de abandonar el emparejamiento.
+        if (opts.pairing && !sock.authState?.creds?.registered) {
+          logger.warn(`Pairing sub ${phone} cortado (${code}) · se pide otro código`);
+          starting.delete(phone);
+          notifyParent(opts, '🦈 El código caducó · generando otro…').catch(() => {});
+          setTimeout(() => {
+            startSubBot({ ...opts, force: true, notifyConnect: false }).catch((e) =>
+              logger.error(`Reintento pairing sub ${phone}`, e),
+            );
+          }, 3000);
+          return;
+        }
+
                 const loggedOut = code === DisconnectReason.loggedOut || code === 401 || code === 403;
         if (loggedOut) {
           wipeSubSession(phone);
@@ -375,7 +396,8 @@ export async function startSubBot(opts = {}) {
         // siempre con espera creciente mientras el principal siga sin vincular.
         const attempt = (retries.get(phone) || 0) + 1;
         retries.set(phone, attempt);
-        const delay = Math.min(60_000, 3000 * Math.min(attempt, 20));
+        const base = code === 500 || code === 428 || code === 503 ? 1200 : 3000;
+        const delay = Math.min(60_000, base * Math.min(attempt, 20));
         logger.warn(`Sub ${phone} cerró (${code}) · reintento en ${Math.round(delay / 1000)}s (intento ${attempt})`);
         setTimeout(() => {
           startSubBot({
@@ -387,6 +409,24 @@ export async function startSubBot(opts = {}) {
         }, delay);
       }
     });
+
+    // Si el sub queda en 'connecting' para siempre (handshake que nunca abre ni
+    // cierra), antes se quedaba fuera para siempre: `starting` bloqueaba los
+    // reintentos. Este guard lo devuelve a la vida sin reiniciar el proceso.
+    // En pairing no aplica: el socket espera a que la persona escriba el código.
+    if (!(opts.pairing && !state.creds.registered)) {
+      sock.__bootGuard = setTimeout(() => {
+        if (sock.__online || sock.__stopping || !starting.has(phone)) return;
+        logger.warn(`Sub ${phone} no abrió en 120s · se descarta el socket y se reintenta`);
+        detachSock(sock);
+        dropConn(phone);
+        starting.delete(phone);
+        startSubBot({ ...opts, force: true, notifyConnect: false, pairing: false }).catch((e) =>
+          logger.error(`Reintento sub ${phone}`, e),
+        );
+      }, 120_000);
+      sock.__bootGuard.unref?.();
+    }
 
     upsertConn(sock);
     return sock;

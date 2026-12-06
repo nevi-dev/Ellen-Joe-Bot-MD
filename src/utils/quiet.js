@@ -7,6 +7,12 @@ const SILENT_PREFIXES = [
   'Session already closed',
   'Removing old closed session:',
   'Migrating session to:',
+  // Ruido interno de libsignal: se repite por cada mensaje con la sesión
+  // reciclada y llenaba la consola sin aportar nada.
+  'Decrypted message with closed session',
+  'Closing open session in favor of incoming prekey bundle',
+  'Failed to decrypt message with any known session',
+  'Session error:',
 ];
 
 function isNoise(value) {
@@ -25,9 +31,15 @@ export function silenceSignalNoise() {
   if (globalThis.__ellenQuiet) return;
   globalThis.__ellenQuiet = true;
 
+  const log = console.log.bind(console);
   const info = console.info.bind(console);
   const warn = console.warn.bind(console);
   const error = console.error.bind(console);
+
+  console.log = (...args) => {
+    if (isNoise(args[0])) return;
+    log(...args);
+  };
 
   console.info = (...args) => {
     if (isNoise(args[0])) return;
@@ -45,7 +57,12 @@ export function silenceSignalNoise() {
   };
 
   console.error = (...args) => {
-    logError('error', 'libsignal', textOf(args));
+    const text = textOf(args);
+    if (isNoise(args[0])) {
+      logError('debug', 'libsignal', text);
+      return;
+    }
+    logError('error', 'libsignal', text);
     error(...args);
   };
 }

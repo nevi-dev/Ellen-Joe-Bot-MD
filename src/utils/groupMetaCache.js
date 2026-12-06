@@ -16,12 +16,18 @@ function withTimeout(promise, ms) {
 const participantCache = new Map();
 const PARTICIPANT_TTL = 60_000;
 
-async function resolveParticipants(sock, jid) {
+async function resolveParticipants(sock, jid, { fresh = false } = {}) {
   if (!jid) return [];
   const cached = participantCache.get(jid);
-  if (cached && Date.now() - cached.at < PARTICIPANT_TTL) return cached.list;
+  if (!fresh && cached && Date.now() - cached.at < PARTICIPANT_TTL) return cached.list;
   try {
-    const meta = await withTimeout(sock.groupMetadata(jid), META_TIMEOUT_MS);
+    if (fresh) {
+      participantCache.delete(jid);
+      metaCache.delete(jid);
+    }
+    // `refreshGroup` del fork salta su propia caché y la actualiza de paso.
+    const ask = fresh && sock?.ellen?.refreshGroup ? sock.ellen.refreshGroup(jid) : sock.groupMetadata(jid);
+    const meta = await withTimeout(ask, META_TIMEOUT_MS);
     const list = (meta?.participants || []).map((p) => ({
       id: p.id ? String(p.id) : '',
       lid: p.lid ? String(p.lid) : '',
@@ -72,8 +78,8 @@ export function invalidateGroupMeta(jid) {
   }
 }
 
-export async function getGroupParticipants(sock, jid) {
-  return resolveParticipants(sock, jid);
+export async function getGroupParticipants(sock, jid, opts = {}) {
+  return resolveParticipants(sock, jid, opts);
 }
 
 export function invalidateGroupParticipants(jid) {

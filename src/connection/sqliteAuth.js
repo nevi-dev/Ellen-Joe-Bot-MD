@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { initAuthCreds, BufferJSON, proto } from 'baileys';
+import { initAuthCreds, BufferJSON, proto } from '@nevi-dev/Ellen-Bails';
 import path from 'node:path';
 import fs from 'node:fs';
 import { logError } from '#utils/errorLog.js';
