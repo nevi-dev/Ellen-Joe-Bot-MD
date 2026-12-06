@@ -29,7 +29,7 @@ async function askAuthMode() {
     const phone = args[pairIdx + 1] && !args[pairIdx + 1].startsWith('--') ? args[pairIdx + 1] : ROWNER;
     if (isPrincipalRegistered()) {
       wipePrincipalSession();
-      logger.warn('Sesión anterior respaldada en sessions/backups');
+      logger.warn('Sesión anterior borrada · pidiendo vinculación nueva');
     }
     return { pairing: true, phoneNumber: normalizePhone(phone) };
   }
