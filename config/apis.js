@@ -4,8 +4,8 @@ export const ELLEN_API = {
 };
 
 export const CDN = {
-  uploadUrl: process.env.CDN_UPLOAD_URL || 'https://cdn.apicausas.xyz/api/upload',
-  viewBase: process.env.CDN_VIEW_BASE || 'https://cdn.apicausas.xyz/f/',
+  uploadUrl: process.env.CDN_UPLOAD_URL || 'https://cdn.dix.lat/upload',
+  viewBase: process.env.CDN_VIEW_BASE || 'https://cdn.dix.lat/',
   apiKey: process.env.CDN_API_KEY || '246da193955f6d9b57dc094fcfd8330e7ecd3964d41097b2c8be97e9a0f69dff',
   fallbackUploadUrl: process.env.CDN_FALLBACK_URL || 'https://cdn.dix.lat/upload',
   fallbackUserAgent: process.env.CDN_FALLBACK_UA || 'Drive-Client',
@@ -21,7 +21,11 @@ export const EXT_APIS = {
   lempi: { url: 'https://api.lempi.lat', key: 'montekey28' },
   alyacore: {
     url: (process.env.ALYACORE_URL || 'https://api.alyacore.xyz').replace(/\/$/, ''),
-    key: process.env.ALYACORE_KEY || 'Duarte-zz12',
+    key: process.env.ALYACORE_KEY || 'api-z1kWY',
+  },
+  yuki: {
+    url: (process.env.YUKI_API_URL || 'https://api.yuki-wabot.my.id').replace(/\/$/, ''),
+    key: process.env.YUKI_API_KEY || 'YukiBot-MD',
   },
 };
 

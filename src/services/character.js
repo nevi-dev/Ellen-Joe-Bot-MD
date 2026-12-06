@@ -64,19 +64,21 @@ export function formatTag(tag) {
 }
 
 function getRefererForUrl(url) {
-  if (url.includes('safebooru.org')) return 'https://safebooru.org/';
-  if (url.includes('danbooru.donmai.us')) return 'https://danbooru.donmai.us/';
-  if (url.includes('gelbooru.com')) return 'https://gelbooru.com/';
+  if (url.includes('safebooru.org')) return 'https://safebooru.org';
+  if (url.includes('danbooru.donmai.us')) return 'https://danbooru.donmai.us';
+  if (url.includes('gelbooru.com')) return 'https://gelbooru.com';
   return '';
 }
 
 export async function fetchCharacterImages(tag) {
   const query = formatTag(tag);
   if (!query) return [];
+  const GEL_KEY = '98f554258c88c44f4dd28ccde0c28f36682b2a992490ab35ebcc7baf7e196a86d7550b174bce577b8cc3f544e9b3ad0f6aeb09ad63bf89a9141cc3eddb6fbfd2';
+  const GEL_USER = '1917269';
   const urls = [
-    `https://safebooru.org/index.php?page=dapi&s=post&q=index&json=1&tags=${encodeURIComponent(query)}`,
-    `https://danbooru.donmai.us/posts.json?tags=${encodeURIComponent(query)}`,
-    `https://gelbooru.com/index.php?page=dapi&s=post&q=index&json=1&tags=${encodeURIComponent(query)}`,
+    `https://safebooru.org/index.php?page=dapi&s=post&q=index&json=1&tags=${query}`,
+    `https://danbooru.donmai.us/posts.json?tags=${query}`,
+    `https://gelbooru.com/index.php?page=dapi&s=post&q=index&json=1&tags=${query}&api_key=${GEL_KEY}&user_id=${GEL_USER}`,
   ];
   for (const url of urls) {
     try {
@@ -88,8 +90,8 @@ export async function fetchCharacterImages(tag) {
       const json = await res.json();
       const data = Array.isArray(json) ? json : json?.post || json?.data || [];
       const valid = data
-        .map((i) => i?.file_url || i?.large_file_url || i?.image || i?.media_asset?.variants?.[0]?.url)
-        .filter((u) => typeof u === 'string' && /\.(jpe?g|png)$/i.test(u));
+        .map((i) => i?.file_url || i?.large_file_url || i?.image || i?.media_asset?.variants?.[0]?.url || i?.source)
+        .filter((u) => typeof u === 'string' && /\.(jpe?g|png|webp|gif)$/i.test(u));
       if (valid.length) return valid;
     } catch {
 

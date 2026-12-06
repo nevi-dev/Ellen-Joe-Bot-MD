@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 
-async function searchXv(query) {
-  const res = await fetch(`https://www.xvideos.com/?k=${encodeURIComponent(query)}`, {
+async function searchXv(query, page = 1) {
+  const res = await fetch(`https://www.xvideos.com/search/${encodeURIComponent(query)}/${page}`, {
     headers: { 'User-Agent': 'Mozilla/5.0' },
   });
   const html = await res.text();
@@ -13,7 +13,7 @@ async function searchXv(query) {
     if (!title || !href) return;
     results.push({
       title,
-      url: `https://www.xvideos.com${href}`,
+      url: `https://www.xvideos.com${href.replace('/THUMBNUM/', '/')}`,
       quality: $(el).find('span.video-hd-mark').text().trim(),
     });
   });

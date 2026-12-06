@@ -18,6 +18,24 @@ function contextBlock({ settings, isGroup, groupMetadata, pushName, user, isOwne
 Trata al usuario acorde a su rol: cercano y leal con el creador, correcto con el resto.`;
 }
 
+async function askAlyacore(payload, chat) {
+  const alyacore = globalThis.APIs?.alyacore;
+  if (!alyacore?.url) return '';
+  try {
+    const res = await fetch(
+      `${alyacore.url}/ai/chatgpt?text=${encodeURIComponent(payload)}&key=${encodeURIComponent(alyacore.key || '')}`,
+      { signal: AbortSignal.timeout(60000) },
+    );
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) throw new Error('HTML');
+    const json = await res.json();
+    return json?.status && json.result ? String(json.result) : '';
+  } catch (e) {
+    logError('debug', 'ia:alyacore', e, { chat });
+    return '';
+  }
+}
+
 export default {
   command: ['ia', 'chatgpt', 'gpt', 'ellen', 'ellenia'],
   category: 'ai',
@@ -27,30 +45,36 @@ export default {
     if (!text) return msg.reply(`🦈 Uso: *${usedPrefix}${command} <pregunta>*`);
     await msg.react('⏳');
     const sys = `${TRAITS}\n\n${contextBlock({ settings, isGroup: msg.isGroup, groupMetadata: ctx.groupMetadata, pushName: msg.pushName, user, isOwner, isAdmin, isRowner, sender: msg.sender })}`;
-    let answer = '';
-    try {
-      const base = globalThis.ELLEN_API?.base;
-      const key = globalThis.ELLEN_API?.apiKey;
-      const res = await fetch(`${base}/api/gemini`, {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          ...(key ? { 'x-api-key': key } : {}),
-        },
-        body: JSON.stringify({
-          prompt: text,
-          messages: [{ role: 'system', content: sys }, { role: 'user', content: text }],
-          model: 'flash-lite',
-        }),
-      });
-      const ct = res.headers.get('content-type') || '';
-      if (!ct.includes('application/json')) throw new Error('HTML');
-      const json = await res.json();
-      if (!res.ok || json.success === false) throw new Error(json.error?.message || json.error || json.message || 'HTTP ' + res.status);
-      answer = String(json.text || json.data?.text || json.answer || '');
-    } catch (e) {
-      logError('debug', 'ia:ellenApi', e, { chat: msg.chat });
+    let answer = await askAlyacore(`${sys}\n\nUsuario: ${text}`, msg.chat);
+    if (answer) {
+      await msg.react('🦈');
+      return msg.reply(`🦈 ${answer}`);
+    }
+    if (!answer) {
+      try {
+        const base = globalThis.ELLEN_API?.base;
+        const key = globalThis.ELLEN_API?.apiKey;
+        const res = await fetch(`${base}/api/gemini`, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            ...(key ? { 'x-api-key': key } : {}),
+          },
+          body: JSON.stringify({
+            prompt: text,
+            messages: [{ role: 'system', content: sys }, { role: 'user', content: text }],
+            model: 'flash-lite',
+          }),
+        });
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('application/json')) throw new Error('HTML');
+        const json = await res.json();
+        if (!res.ok || json.success === false) throw new Error(json.error?.message || json.error || json.message || 'HTTP ' + res.status);
+        answer = String(json.text || json.data?.text || json.answer || '');
+      } catch (e) {
+        logError('debug', 'ia:ellenApi', e, { chat: msg.chat });
+      }
     }
     if (!answer) {
       try {
@@ -79,17 +103,20 @@ export default {
     }
     if (!answer) {
       try {
-        const alyacore = globalThis.APIs?.alyacore;
-        const payload = `${sys}\n\nUsuario: ${text}`;
-        const res = await fetch(
-          `${alyacore.url}/ai/chatgpt?text=${encodeURIComponent(payload)}&key=${encodeURIComponent(alyacore.key || '')}`,
-        );
-        const ct = res.headers.get('content-type') || '';
-        if (!ct.includes('application/json')) throw new Error('HTML');
-        const json = await res.json();
-        if (json?.status && json.result) answer = String(json.result);
+        const yuki = globalThis.APIs?.yuki;
+        if (yuki?.url) {
+          const payload = `${sys}\n\nUsuario: ${text}`;
+          const res = await fetch(
+            `${yuki.url}/ai/gptprompt?text=${encodeURIComponent(text)}&prompt=${encodeURIComponent(payload)}&key=${encodeURIComponent(yuki.key || '')}`,
+          );
+          const ct = res.headers.get('content-type') || '';
+          if (!ct.includes('application/json')) throw new Error('HTML');
+          const json = await res.json();
+          const out = json?.result?.text || json?.result || json?.results;
+          if (out) answer = String(out);
+        }
       } catch (e) {
-        logError('debug', 'ia:alyacore', e, { chat: msg.chat });
+        logError('debug', 'ia:yuki', e, { chat: msg.chat });
       }
     }
     if (!answer) return msg.reply('🦈 Sin respuesta útil. Repéntelo más tarde.');

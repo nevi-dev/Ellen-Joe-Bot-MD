@@ -1,11 +1,11 @@
 import db from '#db';
 import { currencyOf } from '#services/economy.js';
 import { formatRemaining } from '#utils/time.js';
-import { botJidFromSock } from '#utils/jid.js';
+import { botJidFromSock, isConfiguredBotOnline } from '#utils/jid.js';
 
 async function clearOrWarnAfk({ msg, sock, chat, settings }) {
   const botJid = botJidFromSock(sock);
-  if (chat?.primaryBot && chat.primaryBot !== botJid) return;
+  if (chat?.primaryBot && chat.primaryBot !== botJid && isConfiguredBotOnline(chat.primaryBot)) return;
   const cu = db.getChatUser(msg.chat, msg.sender);
   if (typeof cu.afk === 'number' && cu.afk > -1) {
     const ms = Date.now() - cu.afk;

@@ -12,7 +12,7 @@ async function searchXnxx(query) {
     const a = $(el).find('a').first();
     const href = a.attr('href') || '';
     if (!href) return;
-    const link = `https://www.xnxx.com${href.replace('/THUMBNUM/', '/')}`;
+    const link = `https://www.xnxx.com${href}`;
     const title = a.attr('title') || a.text().trim() || 'Sin título';
     const info = $(el).find('p.metadata').text().trim();
     results.push({ title, info, link });

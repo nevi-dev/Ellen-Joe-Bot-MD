@@ -23,17 +23,17 @@ export default {
         owner = m[1];
         repo = m[2];
       } else {
-        const search = await fetch(`https://api.github.com/search/repositories?q=${encodeURIComponent(text)}&per_page=1`);
+        const search = await fetch(`https://api.github.com/search/repositories?q=${encodeURIComponent(text)}`, { headers: { 'User-Agent': 'Ellen-Bot' } });
         const sj = await search.json();
         const item = sj?.items?.[0];
         if (!item) return msg.reply('🦈 No encontré ese repo.');
         owner = item.owner.login;
         repo = item.name;
       }
-      const infoRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`);
+      const infoRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`, { headers: { 'User-Agent': 'Ellen-Bot' } });
       const info = await infoRes.json();
       if (!infoRes.ok) return msg.reply(`🦈 GitHub: ${info.message || infoRes.status}`);
-      const zipRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/zipball`);
+      const zipRes = await fetch(`https://github.com/${owner}/${repo}/archive/refs/heads/main.zip`);
       if (!zipRes.ok) return msg.reply('🦈 No pude bajar el zip.');
       const zip = Buffer.from(await zipRes.arrayBuffer());
       const caption = `🦈 *${info.full_name}*\n› ⭐ ${info.stargazers_count} · 🍴 ${info.forks_count}\n› ${info.description || 'Sin descripción'}\n› Actualizado: ${fmtDate(info.updated_at)}\n› ${info.html_url}`;

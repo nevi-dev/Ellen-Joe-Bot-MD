@@ -3,7 +3,7 @@ import db from '#db';
 import {
   ensureGachaEnabled, loadCatalog, pickRandomCharacter, getSeriesNameByCharacterId,
   prepareRollCharacter, registerRollMessage, tryAcquireRollLock, releaseRollLock,
-  fetchCharacterImages, ROLL_COOLDOWN, formatTag,
+  fetchCharacterImages, downloadImageBuffer, ROLL_COOLDOWN, formatTag,
 } from '#services/character.js';
 import { formatRemaining } from '#utils/time.js';
 
@@ -39,12 +39,8 @@ export default {
         `❖ Fuente » *${source}*\n` +
         `\nCita este mensaje y usa *${usedPrefix}claim*`;
 
-      const imgRes = await axios.get(media, {
-        responseType: 'arraybuffer',
-        timeout: 20000,
-        headers: { 'User-Agent': 'Mozilla/5.0' },
-      });
-      const sent = await sock.sendMessage(msg.chat, { image: Buffer.from(imgRes.data), caption });
+      const buffer = await downloadImageBuffer(media);
+      const sent = await sock.sendMessage(msg.chat, { image: buffer, caption });
       registerRollMessage(msg.chat, sent.key.id, {
         id, charKey: key, name: chatChar.name,
         expiresAt: chatChar.expiresAt, reservedBy: msg.sender, reservedUntil: chatChar.reservedUntil,

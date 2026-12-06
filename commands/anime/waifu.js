@@ -16,12 +16,12 @@ export default {
     try {
       let url;
       try {
-        const json = await readJson(`https://api.waifu.pics/sfw/${command}`);
-        url = json?.url;
+        const json = await readJson(`https://api.neko.best/v2/waifu`);
+        url = json?.url || json?.data?.url || json?.results?.[0]?.url || '';
       } catch (e) {
         logError('debug', 'waifu:api', e, { command });
       }
-      if (!url) return msg.reply('🦈 Sin imagen.');
+      if (!url) return msg.reply('🦈 Sin imagen (el servicio no responde o no tiene resultados).');
       await sock.sendMessage(msg.chat, { image: { url }, caption: `🦈 *${command}*` });
     } catch (e) {
       await msg.reply(`🦈 Error: ${e.message}`);

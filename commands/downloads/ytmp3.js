@@ -1,24 +1,33 @@
-import yts from 'yt-search';
+import { searchYouTube } from '#utils/ytSearch.js';
 import { pickMediaUrl } from '#utils/mediaUrl.js';
+import { resolve as ytLibResolve } from '#utils/ytLib.js';
+import {
+  MAX_AUDIO_BYTES,
+  fetchMediaBuffer,
+  safeMediaName,
+  toWhatsAppAudio,
+} from '#utils/mediaSource.js';
+import { logError } from '#utils/errorLog.js';
 
-function ytUrl(input) {
+export function ytUrl(input) {
   const s = String(input || '').trim();
   return /youtu\.?be/i.test(s) ? s : '';
 }
 
-async function searchVideo(q) {
-  const r = await yts(String(q || '').trim());
-  const v = (r.videos || []).find(Boolean);
+export async function searchVideo(q) {
+  const v = (await searchYouTube(q, 1))[0];
   if (!v) throw new Error('Sin resultados en YouTube');
   return v;
 }
 
 async function readJson(url, opts = {}) {
-  const res = await fetch(url, opts);
+  const res = await fetch(url, { signal: AbortSignal.timeout(45000), ...opts });
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) throw new Error(`respuesta HTML ${res.status}`);
   const json = await res.json();
-  if (json?.status === false || json?.success === false) throw new Error(json?.message || json?.error?.message || 'fuente falló');
+  if (json?.status === false || json?.success === false) {
+    throw new Error(json?.message || json?.error?.message || 'fuente falló');
+  }
   return json;
 }
 
@@ -29,13 +38,15 @@ function firstUrl(payload) {
     payload?.result?.download ||
     payload?.result?.url ||
     payload?.download?.url ||
-    payload?.download
+    payload?.download ||
+    payload?.dl
   );
 }
 
 async function ellenAudio(url) {
   const base = globalThis.ELLEN_API?.base;
   const key = globalThis.ELLEN_API?.apiKey;
+  if (!base) throw new Error('Ellen API sin base');
   const res = await fetch(`${base}/api/youtube`, {
     method: 'POST',
     headers: {
@@ -44,6 +55,7 @@ async function ellenAudio(url) {
       ...(key ? { 'x-api-key': key } : {}),
     },
     body: JSON.stringify({ url, type: 'audio', upload: true }),
+    signal: AbortSignal.timeout(120000),
   });
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) throw new Error(`Ellen API HTML ${res.status}`);
@@ -54,73 +66,97 @@ async function ellenAudio(url) {
   return json.data || json;
 }
 
-function fallbackAudioSources(url) {
+function getAudioProviders(url) {
+  const providers = [];
   const apis = globalThis.APIs || {};
-  const out = [];
+  const addFallback = (name, fn) => {
+    providers.push({
+      name,
+      getSource: async () => {
+        const res = await fn();
+        if (!res?.url) throw new Error(`${name} sin url`);
+        return res;
+      },
+    });
+  };
+
   if (apis.alyacore?.url) {
-    out.push(async () => {
+    addFallback('alyacore', async () => {
       const j = await readJson(
         `${apis.alyacore.url}/dl/fastytmp3?url=${encodeURIComponent(url)}&key=${encodeURIComponent(apis.alyacore.key || '')}`,
       );
-      return firstUrl(j);
+      const d = j?.data || j?.result || j;
+      return { url: firstUrl(d), title: d?.title || j?.title || 'YouTube' };
     });
   }
+
+  providers.push({
+    name: 'ellen',
+    getSource: async () => {
+      const data = await ellenAudio(url);
+      const u = firstUrl(data) || data?.audio || data?.downloadUrl;
+      if (!u) throw new Error('ellen sin url');
+      return { url: u, title: data?.title || data?.filename || 'ellen' };
+    },
+  });
+
+  providers.push({
+    name: 'ytlib',
+    getSource: async () => {
+      const res = await ytLibResolve(url, 'audio');
+      if (!res?.url) throw new Error('ytlib sin url');
+      return { url: res.url, title: res.title || 'ytlib' };
+    },
+  });
+
   if (apis.lempi?.url) {
-    out.push(async () => {
+    addFallback('lempi', async () => {
       const j = await readJson(`${apis.lempi.url}/dl/yta?url=${encodeURIComponent(url)}&apikey=${apis.lempi.key}`);
-      return firstUrl(j);
+      return { url: firstUrl(j), title: j?.title };
     });
   }
   if (apis.vreden?.url) {
-    out.push(async () => {
+    addFallback('vreden', async () => {
       const j = await readJson(`${apis.vreden.url}/api/v1/ytdl/ytmp3?url=${encodeURIComponent(url)}`);
-      return firstUrl(j?.result || j);
+      return { url: firstUrl(j?.result || j), title: j?.result?.title };
     });
   }
   if (apis.zenzxz?.url) {
-    out.push(async () => {
+    addFallback('zenzxz', async () => {
       const j = await readJson(`${apis.zenzxz.url}/downloader/ytmp3?url=${encodeURIComponent(url)}`);
-      return firstUrl(j?.result || j);
+      return { url: firstUrl(j?.result || j), title: j?.result?.title };
     });
   }
   if (apis.siputzx?.url) {
-    out.push(async () => {
+    addFallback('siputzx', async () => {
       const j = await readJson(`${apis.siputzx.url}/api/d/ytmp3?url=${encodeURIComponent(url)}`);
-      return firstUrl(j?.result || j);
+      return { url: firstUrl(j?.result || j), title: j?.result?.title };
     });
   }
   if (apis.ootaizumi?.url) {
-    out.push(async () => {
+    addFallback('ootaizumi', async () => {
       const j = await readJson(`${apis.ootaizumi.url}/downloader/yta?url=${encodeURIComponent(url)}`);
-      return firstUrl(j?.result || j);
+      return { url: firstUrl(j?.result || j), title: j?.result?.title };
     });
   }
   if (apis.delirius?.url) {
-    out.push(async () => {
+    addFallback('delirius', async () => {
       const j = await readJson(`${apis.delirius.url}/download/ytmp3?url=${encodeURIComponent(url)}`);
-      return firstUrl(j?.data || j?.result || j);
+      return { url: firstUrl(j?.data || j?.result || j), title: j?.data?.title };
     });
   }
-  return out;
+
+  return providers;
 }
 
-async function resolveAudio(url) {
+export async function resolveAudio(url) {
   const attempts = [];
-  try {
-    const data = await ellenAudio(url);
-    const u = firstUrl(data) || data?.audio || data?.downloadUrl;
-    if (u) return { url: u, title: data?.title || data?.filename || 'ellen', source: 'ellen' };
-    attempts.push('ellen sin url');
-  } catch (e) {
-    attempts.push(`ellen: ${e.message}`);
-  }
-  for (const fn of fallbackAudioSources(url)) {
+  for (const p of getAudioProviders(url)) {
     try {
-      const u = await fn();
-      if (u) return { url: u, title: 'ellen', source: 'fallback' };
-      attempts.push('fallback sin url');
+      const res = await p.getSource();
+      return { ...res, source: p.name };
     } catch (e) {
-      attempts.push(e.message);
+      attempts.push(`${p.name}: ${e.message}`);
     }
   }
   throw new Error(attempts.join(' · ') || 'sin fuente');
@@ -167,28 +203,42 @@ export default {
     } else {
       await msg.reply(info);
     }
-    let out;
-    try {
-      out = await resolveAudio(url);
-    } catch (e) {
-      await msg.react('✖️');
-      return msg.reply(
-        `🦈 No pude bajar el audio.\n› Fuentes: ${e.message}\n› Prueba más tarde o con otra URL.`,
-      );
+
+    const attempts = [];
+    for (const p of getAudioProviders(url)) {
+      let src;
+      try {
+        src = await p.getSource();
+      } catch (e) {
+        attempts.push(`${p.name}: ${e.message}`);
+        continue;
+      }
+
+      try {
+        const media = await fetchMediaBuffer(src.url, { maxBytes: MAX_AUDIO_BYTES });
+        const audio = await toWhatsAppAudio(media);
+        const fileName = safeMediaName(title || src.title, 'mp3');
+        await sock.sendMessage(
+          msg.chat,
+          {
+            audio: audio.buffer,
+            mimetype: 'audio/mpeg',
+            ptt: false,
+            fileName,
+          },
+          { quoted: msg },
+        );
+        await msg.react('🦈');
+        return;
+      } catch (e) {
+        logError('debug', 'ytmp3.source', e, { source: p.name });
+        attempts.push(`${p.name}: ${e.message}`);
+      }
     }
-    try {
-      await sock.sendMessage(
-        msg.chat,
-        {
-          audio: { url: out.url },
-          mimetype: 'audio/mpeg',
-          fileName: `${(title || out.title || 'ellen').replace(/[^\w\s\-()]/g, '').slice(0, 60)}.mp3`,
-        },
-        { quoted: msg },
-      );
-      await msg.react('🦈');
-    } catch (e) {
-      return msg.reply(`🦈 El audio llegó roto (${e.message}).`);
-    }
+
+    await msg.react('✖️');
+    return msg.reply(
+      `🦈 No pude bajar o enviar el audio.\n› Fuentes: ${attempts.join(' · ') || 'sin fuente'}\n› Prueba más tarde o con otra URL.`,
+    );
   },
 };

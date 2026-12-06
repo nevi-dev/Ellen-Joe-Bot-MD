@@ -4,8 +4,16 @@ import { logError } from '#utils/errorLog.js';
 export function cleanJid(jid = '') {
   const s = String(jid || '').trim();
   if (!s) return '';
-  if (s.endsWith('@lid')) return s.split('/')[0].split(':')[0];
-  return s.replace(/:\d+@/, '@').split('/')[0];
+  return s.split('/')[0].replace(/:\d+@/, '@');
+}
+
+export function normalizeSendJid(jid = '') {
+  const clean = cleanJid(jid);
+  if (!clean) return '';
+  if (clean.includes('@')) return clean;
+  const num = clean.replace(/\D/g, '');
+  if (!num) return '';
+  return num.length >= 14 ? `${num}@lid` : `${num}@s.whatsapp.net`;
 }
 
 export function jidToNumber(jid = '') {
@@ -101,7 +109,26 @@ export function resolveLidFromParticipants(lidJid, participants = []) {
   return '';
 }
 
+const lidMissCache = new Map();
+const LID_MISS_TTL = 5 * 60_000;
+
+function lidMissed(lidJid) {
+  const at = lidMissCache.get(lidJid);
+  if (!at) return false;
+  if (Date.now() - at > LID_MISS_TTL) {
+    lidMissCache.delete(lidJid);
+    return false;
+  }
+  return true;
+}
+
+function markLidMiss(lidJid) {
+  if (lidMissCache.size >= 500) lidMissCache.delete(lidMissCache.keys().next().value);
+  lidMissCache.set(lidJid, Date.now());
+}
+
 async function resolveViaSignal(sock, lidJid) {
+  if (lidMissed(lidJid)) return '';
   try {
     const mapping = sock?.signalRepository?.lidMapping;
     if (mapping && typeof mapping.getPNForLID === 'function') {
@@ -127,6 +154,7 @@ async function resolveViaSignal(sock, lidJid) {
   } catch (e) {
     logError('debug', 'resolveViaSignal:findJidByLid', e, { lidJid });
   }
+  markLidMiss(lidJid);
   return '';
 }
 
@@ -228,6 +256,31 @@ export function preferredBotJid(sock, groupMeta, subBotNumber) {
     }
   }
   return id || pn || '';
+}
+
+export function isConnOnline(conn) {
+  if (!conn) return false;
+  if (typeof conn.__online === 'boolean') return conn.__online;
+  try {
+    return Boolean(conn.ws?.isOpen ?? conn.ws?.readyState === 1);
+  } catch (e) {
+    logError('debug', 'isConnOnline', e);
+    return false;
+  }
+}
+
+export function isConfiguredBotOnline(primary) {
+  if (!primary) return true;
+  const p = cleanJid(primary);
+  if (!p) return true;
+  const num = jidToNumber(p);
+  const list = [globalThis.sock, ...(Array.isArray(globalThis.conns) ? globalThis.conns : [])];
+  for (const conn of list) {
+    if (!isConnOnline(conn)) continue;
+    const jid = cleanJid(botJidFromSock(conn));
+    if (jid === p || jidToNumber(jid) === num) return true;
+  }
+  return false;
 }
 
 export function isThisPrimaryBot(primary, sock, opts = {}) {

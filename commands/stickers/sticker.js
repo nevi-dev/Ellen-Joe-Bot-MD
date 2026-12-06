@@ -4,9 +4,10 @@ import { Sticker, StickerTypes } from 'wa-sticker-formatter';
 import { BRAND, TMP_DIR } from '#config';
 import db from '#db';
 import { downloadQuotedOrOwnMedia } from '#services/downloadMedia.js';
+import { buildSticker as buildStickerBuffer } from '#services/audioSticker.js';
 import { logError } from '#utils/errorLog.js';
 
-const URL_RE = /^https?:\/\//;
+const URL_RE = /^https?:\/\/\S+/i;
 
 export default {
   command: ['sticker', 's', 'stiker'],
@@ -33,6 +34,18 @@ export default {
     const pack = parts[0] || user.metadatos || BRAND.packname;
     const author = parts[1] || user.metadatos2 || BRAND.author;
     try {
+      const mime = String(media.mime || media.node?.mimetype || '');
+      const isVideo = media.type === 'video' || /^video\/.*$/i.test(media.mime || '');
+      if (isVideo) {
+        try {
+          const buf = await buildStickerBuffer(media.buffer, 'video', pack, author, ['🦈']);
+          await sock.sendMessage(msg.chat, { sticker: buf });
+        } catch (e) {
+          await msg.reply(`🦈 No pude convertir ese video: ${e.message || e}`);
+        }
+        return;
+      }
+
       const sticker = new Sticker(media.buffer, {
         pack,
         author,

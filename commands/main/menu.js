@@ -1,11 +1,12 @@
 import { BRAND, LINKS } from '#config';
-import { pickImage } from '#services/media.js';
+import { pickImage, pickVideo } from '#services/media.js';
 import { listByCategory, commands } from '#registry/registry.js';
 
 const CAT_LABEL = {
   main: 'Información',
   downloads: 'Descargas',
   economy: 'Economía',
+  games: 'Juegos',
   gacha: 'Gacha',
   profile: 'Perfil',
   stickers: 'Stickers',
@@ -50,10 +51,42 @@ export default {
       body += `*${CAT_LABEL[cat] || cat}* (${total})\n${lines.join('\n')}\n\n`;
     }
     body += `_Ellen Joe · Victoria Housekeeping Co._`;
+
+    // Elegir un video/gift de Ellen al azar para acompañar el menú
+    const giftUrl = pickVideo();
+
+    const isGift = giftUrl.endsWith('.mp4') || giftUrl.includes('gif');
+
     try {
-      await sock.sendMessage(msg.chat, { image: { url: pickImage() }, caption: body, mentions: [msg.sender] }, { quoted: msg });
-    } catch {
-      await msg.reply(body);
+      if (isGift) {
+        await sock.sendMessage(
+          msg.chat,
+          {
+            video: { url: giftUrl },
+            gifPlayback: true,
+            caption: body,
+            mentions: [msg.sender],
+          },
+          { quoted: msg },
+        );
+      } else {
+        await sock.sendMessage(
+          msg.chat,
+          { image: { url: giftUrl }, caption: body, mentions: [msg.sender] },
+          { quoted: msg },
+        );
+      }
+    } catch (e) {
+      // Fallback: si el video falla, envía imagen genérica del menú
+      try {
+        await sock.sendMessage(
+          msg.chat,
+          { image: { url: pickImage() }, caption: body, mentions: [msg.sender] },
+          { quoted: msg },
+        );
+      } catch {
+        await msg.reply(body);
+      }
     }
   },
 };

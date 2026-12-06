@@ -55,7 +55,6 @@ export default {
   category: 'group',
   description: 'Toggles de grupo on/off.',
   admin: true,
-  group: true,
   run: async ({ msg, usedPrefix, command, args }) => {
     const key = FLAGS[command] || command;
     const mode = (args[0] || '').toLowerCase();

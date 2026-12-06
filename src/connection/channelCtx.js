@@ -1,7 +1,34 @@
 import db from '#db';
 import { LINKS, BRAND } from '#config';
-import { botJidFromSock } from '#utils/jid.js';
+import { botJidFromSock, normalizeSendJid } from '#utils/jid.js';
 import { logError } from '#utils/errorLog.js';
+
+const MIN_GAP_MS = 700;
+const RATE_RETRY_MS = [4000, 8000, 15000];
+const SEND_TIMEOUT_MS = 45000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function withTimeout(promise, ms) {
+  let timer;
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('sendMessage timeout')), ms);
+    }),
+  ]);
+}
+
+function isRateLimit(err) {
+  const text = String(err?.message || err || '').toLowerCase();
+  return text.includes('rate-overlimit') || text.includes('too many') || text.includes('429');
+}
+
+async function throttle(sock) {
+  const now = Date.now();
+  const wait = Math.max(0, (sock.__ellenLastSend || 0) + MIN_GAP_MS - now);
+  sock.__ellenLastSend = now + wait;
+  if (wait > 0) await sleep(wait);
+}
 
 const CTX_TYPES = new Set([
   'text',
@@ -54,6 +81,7 @@ export function attachChannelContext(sock) {
   const original = sock.sendMessage.bind(sock);
   sock.__ellenChannelCtx = true;
   sock.sendMessage = async (jid, content, opts = {}) => {
+    jid = normalizeSendJid(jid);
     try {
       if (content && typeof content === 'object' && !Array.isArray(content) && !opts.noChannelCtx) {
         const keys = Object.keys(content);
@@ -66,7 +94,25 @@ export function attachChannelContext(sock) {
     } catch (e) {
       logError('debug', 'channelCtx:inject', e, { jid });
     }
-    return original(jid, content, opts);
+    await throttle(sock);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const sent = await withTimeout(original(jid, content, opts), SEND_TIMEOUT_MS);
+        const id = sent?.key?.id;
+        if (id) {
+          if (!sock.__ellenSentIds) sock.__ellenSentIds = new Set();
+          sock.__ellenSentIds.add(id);
+          if (sock.__ellenSentIds.size > 200) {
+            sock.__ellenSentIds.delete(sock.__ellenSentIds.values().next().value);
+          }
+        }
+        return sent;
+      } catch (e) {
+        if (attempt >= RATE_RETRY_MS.length || !isRateLimit(e)) throw e;
+        logError('warn', 'channelCtx:rateLimit', e, { jid, intento: attempt + 1 });
+        await sleep(RATE_RETRY_MS[attempt]);
+      }
+    }
   };
   return sock;
 }

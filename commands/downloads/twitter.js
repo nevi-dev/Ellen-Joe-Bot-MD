@@ -21,6 +21,11 @@ export default {
     await msg.react('⏳');
     const apis = globalThis.APIs || {};
     const chains = [];
+    if (apis.yuki?.url) {
+      chains.push(
+        `${apis.yuki.url}/dl/twitter?url=${encodeURIComponent(text)}&key=${encodeURIComponent(apis.yuki.key || '')}`,
+      );
+    }
     if (apis.delirius?.url) {
       chains.push(`${apis.delirius.url}/download/twitterdl?url=${encodeURIComponent(text)}`);
     }
@@ -37,6 +42,7 @@ export default {
         const json = await readJson(endpoint);
         media =
           pickMediaUrl(json) ||
+          json?.data?.result?.[0]?.url ||
           json?.data?.url ||
           json?.data?.link?.[0] ||
           json?.result?.url ||

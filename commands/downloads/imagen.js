@@ -39,6 +39,11 @@ export default {
     if (apis.siputzx?.url) {
       chains.push(`${apis.siputzx.url}/api/search/gimage?query=${encodeURIComponent(text)}`);
     }
+    if (apis.yuki?.url) {
+      chains.push(
+        `${apis.yuki.url}/search/image?q=${encodeURIComponent(text)}&api_key=${encodeURIComponent(apis.yuki.key || '')}`,
+      );
+    }
     let url = '';
     let lastErr = '';
     for (const endpoint of chains) {

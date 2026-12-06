@@ -18,7 +18,7 @@ export default {
       let male = '';
       let female = '';
       {
-        const list = await readJson('https://raw.githubusercontent.com/ShirokamiRyzen/WAbot-DB/main/fitur_db/ppcp.json');
+        const list = await readJson('https://api.pixolo.com/v2/couple');
         const pick = list[Math.floor(Math.random() * list.length)];
         male = pick?.cowo || pick?.male || '';
         female = pick?.cewe || pick?.female || '';

@@ -1,6 +1,6 @@
 import db from '#db';
 import { LINKS, PREFIXES } from '#config';
-import { isThisPrimaryBot, jidToNumber, resolveActionJid, toUserJid } from '#utils/jid.js';
+import { isConfiguredBotOnline, isThisPrimaryBot, jidToNumber, resolveActionJid, toUserJid } from '#utils/jid.js';
 import { matchAudio } from '#services/media.js';
 import { registerFloodHit } from '#utils/floodGuard.js';
 import { logError } from '#utils/errorLog.js';
@@ -9,7 +9,7 @@ const GROUP_LINK_RE =
   /(https?:\/\/)?(chat\.whatsapp\.com\/[0-9A-Za-z]{20,24}|whatsapp\.com\/channel\/[0-9A-Za-z]{20,24})/i;
 const GENERIC_LINK_RE =
   /(?:https?:\/\/)?(?:www\.)?(?:t\.me|telegram\.me|discord\.gg|discord\.com\/invite)\/\S+/i;
-const CHANNEL_LINK_RE = /whatsapp\.com\/channel\//i;
+const CHANNEL_LINK_RE = /whatsapp\.com\/channel\/[0-9A-Za-z]{20,24}/i;
 
 function isStatusMention(msg) {
   const m = msg.message || {};
@@ -28,8 +28,10 @@ function looksLikeCommand(text, settings) {
   return prefs.some((p) => raw.startsWith(p));
 }
 
-function audiosOn(chat) {
-  return chat?.audios === undefined || chat?.audios === null || Number(chat.audios) !== 0;
+function audiosOn(chat, isGroup) {
+  if (chat?.audios === 0) return false;
+  if (isGroup) return true;
+  return chat?.audios !== undefined && chat?.audios !== null && Number(chat.audios) !== 0;
 }
 
 async function sendMatchedAudio(sock, msg, entry) {
@@ -63,7 +65,7 @@ export default {
 
     if (!msg.isGroup) {
       const lv = db.bumpExp(msg.sender, 2, { countCommand: false, chatId: msg.chat });
-      if (!looksLikeCommand(msg.text, settings) && msg.text && audiosOn(chat)) {
+      if (!looksLikeCommand(msg.text, settings) && msg.text && audiosOn(chat, msg.isGroup)) {
         const hit = matchAudio(msg.text);
         if (hit) {
           try {
@@ -76,7 +78,8 @@ export default {
       if (lv?.milestone) {
         try {
           await msg.reply(
-            `🦈 Subiste a nivel *${lv.level}*. Bonus: *${lv.bonus}* ${settings?.currency || 'deniques'}.`,
+            `🦈 @${jidToNumber(msg.sender)} subiste a nivel *${lv.level}*. Bonus: *${lv.bonus}* ${settings?.currency || 'deniques'}.`,
+            { mentions: [msg.sender] },
           );
         } catch (e) {
           logError('debug', 'hooks:levelUpPrivado', e, { chat: msg.chat, sender: msg.sender });
@@ -131,10 +134,13 @@ export default {
       }
     }
 
-    const primaryOk = !chat.primaryBot || isThisPrimaryBot(chat.primaryBot, sock);
+    const primaryOk =
+      !chat.primaryBot ||
+      !isConfiguredBotOnline(chat.primaryBot) ||
+      isThisPrimaryBot(chat.primaryBot, sock, { subBotNumber: sock?.userId });
     if (!primaryOk || settings?.self) return;
 
-    if (!looksLikeCommand(msg.text, settings) && msg.text && audiosOn(chat)) {
+    if (!looksLikeCommand(msg.text, settings) && msg.text && audiosOn(chat, msg.isGroup)) {
       const hit = matchAudio(msg.text);
       if (hit) {
         try {

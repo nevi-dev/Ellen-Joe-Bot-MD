@@ -2,6 +2,8 @@ import db from '#db';
 import { mentionedOrQuoted } from '#bus/serialize.js';
 import { currencyOf } from '#services/economy.js';
 import { getCharacterById, loadCatalog, charKey } from '#services/character.js';
+import { stableUserIdFromIdentity } from '#utils/lidUser.js';
+import { isLidJid, resolveActionJid } from '#utils/jid.js';
 
 const xpNeed = (level) => 100 + (level || 0) * 50;
 
@@ -10,7 +12,8 @@ export default {
   category: 'profile',
   description: 'Ver perfil.',
   run: async ({ msg, sock, settings, text }) => {
-    const target = mentionedOrQuoted(msg, text) || msg.sender;
+    let target = mentionedOrQuoted(msg, text) || msg.sender;
+    if (isLidJid(target)) target = resolveActionJid(target) || target;
     const u = db.getUser(target);
     const cu = db.getChatUser(msg.chat, target);
     const name = u.name || target.split('@')[0];
@@ -48,8 +51,10 @@ export default {
       return (b.exp || 0) - (a.exp || 0);
     });
     const rank = ranked.findIndex((r) => r.id === target) + 1;
+    const internalId = u.internalId || stableUserIdFromIdentity(target);
     const body = `🦈 *Perfil · ${name}*${desc}
 
+› ID interno: *${internalId || '—'}*
 › Cumpleaños: *${birth}*
 › Pasatiempo: *${hobby}*
 › Género: *${genre}*
@@ -62,11 +67,12 @@ export default {
 › Harem: *${ids.length}* · valor *¥${haremValue.toLocaleString()}*${favLine}
 › Coins: *¥${coins.toLocaleString()} ${currencyOf(settings)}*
 › Comandos: *${cmds.toLocaleString()}*`;
+    const PP_FALLBACK = 'uploads/assets/ellen/ellen-pp.jpg';
     try {
       const pic = await sock.profilePictureUrl(target, 'image');
       await sock.sendMessage(msg.chat, { image: { url: pic }, caption: body });
     } catch {
-      await msg.reply(body);
+      await sock.sendMessage(msg.chat, { image: { url: PP_FALLBACK }, caption: body });
     }
   },
 };

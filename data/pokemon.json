@@ -1,0 +1,315 @@
+{
+  "users": {
+    "193849221763209@lid": {
+      "balls": 2,
+      "team": [
+        {
+          "id": 129,
+          "name": "Magikarp",
+          "types": [
+            "agua"
+          ],
+          "tier": 1,
+          "level": 14,
+          "shiny": false,
+          "hp": 35,
+          "maxHp": 35,
+          "atk": 18,
+          "def": 75,
+          "spd": 86
+        }
+      ],
+      "box": [],
+      "lastDaily": 0,
+      "lastWild": null,
+      "lastWildAt": 0,
+      "lastHeal": 0
+    },
+    "50374844163@s.whatsapp.net": {
+      "balls": 3,
+      "team": [],
+      "box": [],
+      "lastDaily": 0,
+      "lastWild": {
+        "id": 81,
+        "name": "Magnemite",
+        "types": [
+          "eléctrico",
+          "acero"
+        ],
+        "tier": 1,
+        "level": 9,
+        "shiny": false,
+        "hp": 34,
+        "maxHp": 34,
+        "atk": 40,
+        "def": 75,
+        "spd": 41
+      },
+      "lastWildAt": 1796476295836,
+      "lastHeal": 0
+    },
+    "593963822060@s.whatsapp.net": {
+      "balls": 2,
+      "team": [
+        {
+          "id": 10,
+          "name": "Caterpie",
+          "types": [
+            "bicho"
+          ],
+          "tier": 1,
+          "level": 4,
+          "shiny": false,
+          "hp": 41,
+          "maxHp": 41,
+          "atk": 27,
+          "def": 30,
+          "spd": 31
+        }
+      ],
+      "box": [],
+      "lastDaily": 0,
+      "lastWild": null,
+      "lastWildAt": 0,
+      "lastHeal": 0
+    },
+    "5492612643654@s.whatsapp.net": {
+      "balls": 2,
+      "team": [
+        {
+          "id": 63,
+          "name": "Abra",
+          "types": [
+            "psíquico"
+          ],
+          "tier": 2,
+          "level": 37,
+          "shiny": false,
+          "hp": 69,
+          "maxHp": 69,
+          "atk": 56,
+          "def": 43,
+          "spd": 188
+        }
+      ],
+      "box": [],
+      "lastDaily": 0,
+      "lastWild": null,
+      "lastWildAt": 0,
+      "lastHeal": 0
+    },
+    "24309615558877@lid": {
+      "balls": 3,
+      "team": [],
+      "box": [],
+      "lastDaily": 0,
+      "lastWild": {
+        "id": 58,
+        "name": "Growlithe",
+        "types": [
+          "fuego"
+        ],
+        "tier": 1,
+        "level": 1,
+        "shiny": false,
+        "hp": 39,
+        "maxHp": 39,
+        "atk": 44,
+        "def": 30,
+        "spd": 32
+      },
+      "lastWildAt": 1796335605898,
+      "lastHeal": 0
+    },
+    "50671441294@s.whatsapp.net": {
+      "balls": 3,
+      "team": [
+        {
+          "id": 4,
+          "name": "Charmander",
+          "types": [
+            "fuego"
+          ],
+          "tier": 1,
+          "level": 9,
+          "shiny": false,
+          "hp": 47,
+          "maxHp": 47,
+          "atk": 57,
+          "def": 48,
+          "spd": 57
+        },
+        {
+          "id": 54,
+          "name": "Psyduck",
+          "types": [
+            "agua"
+          ],
+          "tier": 1,
+          "level": 23,
+          "shiny": false,
+          "hp": 91,
+          "maxHp": 91,
+          "atk": 97,
+          "def": 90,
+          "spd": 83
+        },
+        {
+          "id": 4,
+          "name": "Charmander",
+          "types": [
+            "fuego"
+          ],
+          "tier": 1,
+          "level": 8,
+          "shiny": false,
+          "hp": 45,
+          "maxHp": 45,
+          "atk": 54,
+          "def": 45,
+          "spd": 54
+        },
+        {
+          "id": 43,
+          "name": "Oddish",
+          "types": [
+            "planta",
+            "veneno"
+          ],
+          "tier": 1,
+          "level": 10,
+          "shiny": false,
+          "hp": 55,
+          "maxHp": 55,
+          "atk": 58,
+          "def": 63,
+          "spd": 30
+        },
+        {
+          "id": 37,
+          "name": "Vulpix",
+          "types": [
+            "fuego"
+          ],
+          "tier": 1,
+          "level": 25,
+          "shiny": false,
+          "hp": 76,
+          "maxHp": 76,
+          "atk": 82,
+          "def": 80,
+          "spd": 103
+        },
+        {
+          "id": 50,
+          "name": "Diglett",
+          "types": [
+            "tierra"
+          ],
+          "tier": 1,
+          "level": 2,
+          "shiny": false,
+          "hp": 17,
+          "maxHp": 17,
+          "atk": 39,
+          "def": 20,
+          "spd": 51
+        }
+      ],
+      "box": [
+        {
+          "id": 92,
+          "name": "Gastly",
+          "types": [
+            "fantasma",
+            "veneno"
+          ],
+          "tier": 2,
+          "level": 41,
+          "shiny": false,
+          "hp": 86,
+          "maxHp": 86,
+          "atk": 101,
+          "def": 88,
+          "spd": 181
+        }
+      ],
+      "lastDaily": 1796451326027,
+      "lastWild": null,
+      "lastWildAt": 0,
+      "lastHeal": 1796366145450
+    },
+    "573226881484@s.whatsapp.net": {
+      "balls": 2,
+      "team": [
+        {
+          "id": 25,
+          "name": "Pikachu",
+          "types": [
+            "eléctrico"
+          ],
+          "tier": 2,
+          "level": 35,
+          "shiny": false,
+          "hp": 88,
+          "maxHp": 88,
+          "atk": 138,
+          "def": 102,
+          "spd": 180
+        },
+        {
+          "id": 92,
+          "name": "Gastly",
+          "types": [
+            "fantasma",
+            "veneno"
+          ],
+          "tier": 2,
+          "level": 17,
+          "shiny": false,
+          "hp": 51,
+          "maxHp": 51,
+          "atk": 55,
+          "def": 48,
+          "spd": 97
+        },
+        {
+          "id": 27,
+          "name": "Sandshrew",
+          "types": [
+            "tierra"
+          ],
+          "tier": 1,
+          "level": 6,
+          "shiny": false,
+          "hp": 49,
+          "maxHp": 49,
+          "atk": 67,
+          "def": 76,
+          "spd": 32
+        },
+        {
+          "id": 133,
+          "name": "Eevee",
+          "types": [
+            "normal"
+          ],
+          "tier": 3,
+          "level": 22,
+          "shiny": false,
+          "hp": 97,
+          "maxHp": 97,
+          "atk": 99,
+          "def": 91,
+          "spd": 80
+        }
+      ],
+      "box": [],
+      "lastDaily": 0,
+      "lastWild": null,
+      "lastWildAt": 0,
+      "lastHeal": 0
+    }
+  }
+}

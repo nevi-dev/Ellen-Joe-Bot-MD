@@ -1,4 +1,4 @@
-import yts from 'yt-search';
+import { searchYouTube } from '#utils/ytSearch.js';
 import { logError } from '#utils/errorLog.js';
 
 export default {
@@ -10,8 +10,7 @@ export default {
     await msg.react('⏳');
     let list = [];
     try {
-      const r = await yts(String(text).trim());
-      list = (r.videos || []).slice(0, 10);
+      list = await searchYouTube(text, 10);
     } catch (e) {
       logError('debug', 'ytsearch:local', e, { query: text });
     }

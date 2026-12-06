@@ -1,9 +1,0 @@
-node_modules/
-sessions/
-tmp/
-*.db
-.env
-.DS_Store
-data/logs/
-*.db-shm
-*.db-wal

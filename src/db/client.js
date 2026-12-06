@@ -1,9 +1,52 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DB_PATH } from '#config';
-import { BRAND, LINKS } from '#config';
+import { DB_PATH, ROWNER } from '#config';
+import { BRAND, LINKS, PREFIXES } from '#config';
 import { logError } from '#utils/errorLog.js';
+
+const COUNTRY_BY_PREFIX = new Map([
+  ['52', 'MX'], ['54', 'AR'], ['55', 'BR'], ['56', 'CL'],
+  ['57', 'CO'], ['58', 'VE'], ['591', 'BO'], ['593', 'EC'],
+  ['595', 'PY'], ['598', 'UY'], ['12', 'US'],
+  ['1809', 'DO'], ['1829', 'DO'], ['1849', 'DO'],
+  ['1787', 'PR'], ['1939', 'PR'], ['1', 'US'],
+]);
+
+function countryCodeFromNumber(num) {
+  if (!num) return 'XX';
+  let n = String(num).replace(/\D/g, '');
+  if (!n) return 'XX';
+  for (const len of [4, 3, 2, 1]) {
+    const pref = n.slice(0, len);
+    if (COUNTRY_BY_PREFIX.has(pref)) return COUNTRY_BY_PREFIX.get(pref);
+  }
+  return 'XX';
+}
+
+function countryCodeFromJid(jid) {
+  const num = String(jid || '').split('@')[0].split(':')[0].replace(/\D/g, '');
+  return countryCodeFromNumber(num);
+}
+
+function cleanJidLocal(jid = '') {
+  const s = String(jid || '').trim();
+  if (!s) return '';
+  if (s.endsWith('@lid')) return s.split('/')[0].split(':')[0];
+  return s.replace(/:\d+@/, '@').split('/')[0];
+}
+
+function isLidJidLocal(jid = '') {
+  return String(jid || '').endsWith('@lid');
+}
+
+function isPhoneJidLocal(jid = '') {
+  return String(jid || '').endsWith('@s.whatsapp.net');
+}
+
+function jidToNumberLocal(jid = '') {
+  return String(jid || '').split('@')[0].split(':')[0].replace(/\D/g, '');
+}
 
 let db;
 
@@ -88,6 +131,9 @@ export const defUser = {
   claimMessage: '',
   favourite: '',
   metadatos: null,
+  lid: '',
+  country: '',
+  internalId: '',
 };
 
 export const defChat = {
@@ -107,6 +153,7 @@ export const defChat = {
   warnLimit: 3,
   audios: 1,
   rolls: '{}',
+  offBots: '[]',
 };
 
 export const defChatUser = {
@@ -147,7 +194,7 @@ export const defChatUser = {
 
 export const defSets = {
   self: 0,
-  prefix: JSON.stringify(['.', '/', '#']),
+  prefix: JSON.stringify(PREFIXES),
   commandsejecut: 0,
   newsletter_id: LINKS.newsletterJid,
   nameid: BRAND.newsletterName,
@@ -184,7 +231,10 @@ export function initDB() {
       lastDailyGlobal INTEGER DEFAULT 0,
       claimMessage TEXT DEFAULT '',
       favourite TEXT DEFAULT '',
-      metadatos TEXT
+      metadatos TEXT,
+      lid TEXT DEFAULT '',
+      country TEXT DEFAULT '',
+      internalId TEXT DEFAULT ''
     );
     CREATE TABLE IF NOT EXISTS chats (
       id TEXT PRIMARY KEY,
@@ -203,12 +253,20 @@ export function initDB() {
       antistatus INTEGER DEFAULT 0,
       warnLimit INTEGER DEFAULT 3,
       audios INTEGER DEFAULT 1,
-      rolls TEXT DEFAULT '{}'
+      rolls TEXT DEFAULT '{}',
+      offBots TEXT DEFAULT '[]'
     );
     CREATE TABLE IF NOT EXISTS lid_map (
       lid TEXT PRIMARY KEY,
       jid TEXT,
       at INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS subs (
+      id TEXT PRIMARY KEY,
+      jid TEXT,
+      owner TEXT DEFAULT '',
+      role TEXT DEFAULT 'sub',
+      updated_at INTEGER DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS chat_users (
       chat_id TEXT,
@@ -304,6 +362,9 @@ function ensureColumns(table, defs) {
 export function migrateExtraColumns() {
   getDb();
   ensureColumns('users', {
+    lid: `TEXT DEFAULT ''`,
+    country: `TEXT DEFAULT ''`,
+    internalId: `TEXT DEFAULT ''`,
     streak: 'INTEGER DEFAULT 0',
     lastDailyGlobal: 'INTEGER DEFAULT 0',
     claimMessage: "TEXT DEFAULT ''",
@@ -330,16 +391,89 @@ export function migrateExtraColumns() {
     lastClaim: 'INTEGER DEFAULT 0',
     lastVote: 'INTEGER DEFAULT 0',
     muted: 'INTEGER DEFAULT 0',
-    inventory: "TEXT DEFAULT '{}'",
-    weapons: "TEXT DEFAULT '{}'",
-    tools: "TEXT DEFAULT '{}'",
+    inventory: `TEXT DEFAULT '{}'`,
+    weapons: `TEXT DEFAULT '{}'`,
+    tools: `TEXT DEFAULT '{}'`,
     lastinvoke: 'INTEGER DEFAULT 0',
   });
   ensureColumns('users', { jointime: 'INTEGER DEFAULT 0' });
   ensureColumns('chats', {
     warnLimit: 'INTEGER DEFAULT 3',
     audios: 'INTEGER DEFAULT 1',
+    offBots: "TEXT DEFAULT '[]'",
   });
+  syncSubs();
+}
+
+export function getSub(id) {
+  getDb();
+  const num = String(id || '').replace(/\D/g, '');
+  if (!num) return null;
+  return stmt('SELECT * FROM subs WHERE id = ?').get(num) || null;
+}
+
+export function getSubs() {
+  getDb();
+  return stmt("SELECT * FROM subs ORDER BY CASE role WHEN 'principal' THEN 0 ELSE 1 END, updated_at DESC").all();
+}
+
+export function saveSub(id, opts = {}) {
+  getDb();
+  const num = String(id || '').replace(/\D/g, '');
+  if (!num) return null;
+  const current = getSub(num);
+  const owner = opts.owner !== undefined ? String(opts.owner || '') : current?.owner || '';
+  const role = opts.role || current?.role || 'sub';
+  stmt('REPLACE INTO subs (id, jid, owner, role, updated_at) VALUES (?, ?, ?, ?, ?)').run(
+    num,
+    `${num}@s.whatsapp.net`,
+    owner,
+    role === 'principal' ? 'principal' : 'sub',
+    Date.now(),
+  );
+  return getSub(num);
+}
+
+export function removeSub(id) {
+  getDb();
+  const num = String(id || '').replace(/\D/g, '');
+  if (!num) return false;
+  return stmt('DELETE FROM subs WHERE id = ?').run(num).changes > 0;
+}
+
+export function setSubRole(id, role) {
+  return saveSub(id, { role: role === 'principal' ? 'principal' : 'sub' });
+}
+
+export function setPrincipalSub(id) {
+  getDb();
+  const num = String(id || '').replace(/\D/g, '');
+  for (const row of stmt("SELECT id FROM subs WHERE role = 'principal'").all()) {
+    if (num && row.id === num) continue;
+    stmt("UPDATE subs SET role = 'sub', updated_at = ? WHERE id = ?").run(Date.now(), row.id);
+  }
+  if (!num) return null;
+  return saveSub(num, { role: 'principal' });
+}
+
+export function demotePrincipal(id) {
+  getDb();
+  const num = String(id || '').replace(/\D/g, '');
+  if (!num) return false;
+  return stmt("UPDATE subs SET role = 'sub', updated_at = ? WHERE id = ? AND role = 'principal'").run(Date.now(), num).changes > 0;
+}
+
+export function syncSubs() {
+  getDb();
+  const rows = stmt('SELECT id, owner, type FROM settings').all();
+  for (const row of rows) {
+    const num = String(row.id || '').replace(/\D/g, '');
+    if (!num) continue;
+    if (row.type === 'Sub' && !getSub(num)) saveSub(num, { owner: row.owner || '', role: 'sub' });
+  }
+  const rowner = getSub(ROWNER);
+  if (!rowner || rowner.role !== 'principal') saveSub(ROWNER, { role: 'sub' });
+  return getSubs();
 }
 
 export function getUser(id, opt = {}) {
@@ -355,6 +489,21 @@ export function getUser(id, opt = {}) {
     }
     return stmt('SELECT * FROM users').all();
   }
+
+  const resolved = getUserByPhoneOrLid(id);
+  if (resolved) {
+    const ck = `u:${id}`;
+    cacheSet(ck, resolved);
+    if (typeof resolved.metadatos === 'string' && resolved.metadatos.startsWith('{')) {
+      try {
+        resolved.metadatos = JSON.parse(resolved.metadatos);
+      } catch (e) {
+        logError('debug', 'getUser:metadatos', e, { id });
+      }
+    }
+    return cloneRow(resolved);
+  }
+
   const ck = `u:${id}`;
   const cached = cacheGet(ck);
   if (cached) return cloneRow(cached);
@@ -395,22 +544,28 @@ export function getUser(id, opt = {}) {
 
 export function setUser(id, field, val) {
   getDb();
-  getUser(id);
-  const r = stmt(`UPDATE users SET "${field}" = ? WHERE id = ?`).run(toStore(val), id);
+  const row = getUser(id);
+  const target = row?.id || id;
+  const r = stmt(`UPDATE users SET "${field}" = ? WHERE id = ?`).run(toStore(val), target);
   cacheDel(`u:${id}`);
+  cacheDel(`u:${target}`);
+  cacheDel('u:b:');
   return r;
 }
 
 export function patchUser(id, fields = {}) {
   getDb();
   const user = getUser(id);
+  const target = user?.id || id;
   const entries = Object.entries(fields);
   if (!entries.length) return user;
   for (const [field, val] of entries) {
-    stmt(`UPDATE users SET "${field}" = ? WHERE id = ?`).run(toStore(val), id);
+    stmt(`UPDATE users SET "${field}" = ? WHERE id = ?`).run(toStore(val), target);
     user[field] = val;
   }
   cacheDel(`u:${id}`);
+  cacheDel(`u:${target}`);
+  cacheDel('u:b:');
   cacheSet(`u:${id}`, user);
   return cloneRow(user);
 }
@@ -435,8 +590,8 @@ export function getChat(id) {
   let chat = stmt('SELECT * FROM chats WHERE id = ?').get(id);
   if (!chat) {
     stmt(
-      `INSERT OR IGNORE INTO chats (id, isBanned, welcome, goodbye, sWelcome, sGoodbye, nsfw, alerts, gacha, economy, adminonly, primaryBot, antilinks, antistatus, warnLimit, audios, rolls)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR IGNORE INTO chats (id, isBanned, welcome, goodbye, sWelcome, sGoodbye, nsfw, alerts, gacha, economy, adminonly, primaryBot, antilinks, antistatus, warnLimit, audios, rolls, offBots)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       defChat.isBanned,
@@ -455,14 +610,44 @@ export function getChat(id) {
       defChat.warnLimit,
       defChat.audios,
       defChat.rolls,
+      defChat.offBots,
     );
     chat = stmt('SELECT * FROM chats WHERE id = ?').get(id);
   }
   chat.rolls = parseJSON(chat.rolls, {});
+  chat.offBots = parseJSON(chat.offBots, []);
   cacheSet(ck, chat);
   const out = cloneRow(chat);
   out.rolls = { ...chat.rolls };
+  out.offBots = Array.isArray(chat.offBots) ? [...chat.offBots] : [];
   return out;
+}
+
+function botNumber(value) {
+  return String(value || '').replace(/\D/g, '');
+}
+
+/** ¿ESTE bot está apagado en este chat? El estado se guarda por número de bot. */
+export function isBotOff(chatId, botJid) {
+  if (!chatId) return false;
+  const num = botNumber(botJid);
+  if (!num) return false;
+  const list = getChat(chatId).offBots;
+  return Array.isArray(list) && list.map(String).includes(num);
+}
+
+/** Apaga/enciende SOLO el bot indicado; los demás bots del grupo no se tocan. */
+export function setBotOff(chatId, botJid, off = true) {
+  if (!chatId) return null;
+  const num = botNumber(botJid);
+  if (!num) return getChat(chatId);
+  const chat = getChat(chatId);
+  const list = new Set((Array.isArray(chat.offBots) ? chat.offBots : []).map(String));
+  if (off) list.add(num);
+  else list.delete(num);
+  setChat(chatId, 'offBots', JSON.stringify([...list]));
+  if (!off) setChat(chatId, 'isBanned', 0);
+  return getChat(chatId);
 }
 
 export function setChat(id, field, val) {
@@ -471,6 +656,12 @@ export function setChat(id, field, val) {
   const r = stmt(`UPDATE chats SET "${field}" = ? WHERE id = ?`).run(toStore(val), id);
   cacheDel(`c:${id}`);
   return r;
+}
+
+function resolveUserId(userId) {
+  if (!userId) return userId;
+  const row = getUserByPhoneOrLid(userId);
+  return row ? row.id : userId;
 }
 
 function hydrateChatUser(cu) {
@@ -499,7 +690,8 @@ export function getChatUser(chatId, userId, opt = {}) {
       .all()
       .map((u) => hydrateChatUser(u));
   }
-  if (chatId && !userId) {
+  const realUserId = resolveUserId(userId);
+  if (chatId && !realUserId) {
     const { orderBy, limit = null, desc = true } = opt;
     let query = 'SELECT * FROM chat_users WHERE chat_id = ?';
     const params = [chatId];
@@ -516,10 +708,10 @@ export function getChatUser(chatId, userId, opt = {}) {
       .all(...params)
       .map((u) => hydrateChatUser(u));
   }
-  const ck = `cu:${chatId}:${userId}`;
+  const ck = `cu:${chatId}:${realUserId}`;
   const cached = cacheGet(ck);
   if (cached) return cloneChatUser(cached);
-  let cu = stmt('SELECT * FROM chat_users WHERE chat_id = ? AND user_id = ?').get(chatId, userId);
+  let cu = stmt('SELECT * FROM chat_users WHERE chat_id = ? AND user_id = ?').get(chatId, realUserId);
   if (!cu) {
     stmt(
       `INSERT OR IGNORE INTO chat_users (
@@ -529,7 +721,7 @@ export function getChatUser(chatId, userId, opt = {}) {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       chatId,
-      userId,
+      realUserId,
       defChatUser.coins,
       defChatUser.bank,
       defChatUser.lastCmd,
@@ -560,7 +752,12 @@ export function getChatUser(chatId, userId, opt = {}) {
       defChatUser.lastVote,
       defChatUser.muted,
     );
-    cu = stmt('SELECT * FROM chat_users WHERE chat_id = ? AND user_id = ?').get(chatId, userId);
+    cu = stmt('SELECT * FROM chat_users WHERE chat_id = ? AND user_id = ?').get(chatId, realUserId);
+  }
+  if (!cu) {
+    cu = hydrateChatUser({ chat_id: chatId, user_id: realUserId, ...defChatUser });
+    logError('warn', 'getChatUser:sinFila', new Error('Fila chat_users no creada'), { chatId, userId, realUserId });
+    return cloneChatUser(cu);
   }
   hydrateChatUser(cu);
   cacheSet(ck, cu);
@@ -569,31 +766,33 @@ export function getChatUser(chatId, userId, opt = {}) {
 
 export function setChatUser(chatId, userId, field, val) {
   getDb();
-  getChatUser(chatId, userId);
+  const realUserId = resolveUserId(userId);
+  getChatUser(chatId, realUserId);
   const r = stmt(`UPDATE chat_users SET "${field}" = ? WHERE chat_id = ? AND user_id = ?`).run(
     toStore(val),
     chatId,
-    userId,
+    realUserId,
   );
-  cacheDel(`cu:${chatId}:${userId}`);
+  cacheDel(`cu:${chatId}:${realUserId}`);
   return r;
 }
 
 export function patchChatUser(chatId, userId, fields = {}) {
   getDb();
-  const cu = getChatUser(chatId, userId);
+  const realUserId = resolveUserId(userId);
+  const cu = getChatUser(chatId, realUserId);
   const entries = Object.entries(fields);
   if (!entries.length) return cu;
   for (const [field, val] of entries) {
     stmt(`UPDATE chat_users SET "${field}" = ? WHERE chat_id = ? AND user_id = ?`).run(
       toStore(val),
       chatId,
-      userId,
+      realUserId,
     );
     cu[field] = val;
   }
-  cacheDel(`cu:${chatId}:${userId}`);
-  cacheSet(`cu:${chatId}:${userId}`, cu);
+  cacheDel(`cu:${chatId}:${realUserId}`);
+  cacheSet(`cu:${chatId}:${realUserId}`, cu);
   return cloneChatUser(cu);
 }
 
@@ -603,7 +802,7 @@ export function getSettings(id) {
     return stmt('SELECT * FROM settings')
       .all()
       .map((row) => {
-        row.prefix = parseJSON(row.prefix, ['.', '/', '#']);
+        row.prefix = parseJSON(row.prefix, PREFIXES);
         return row;
       });
   }
@@ -611,7 +810,7 @@ export function getSettings(id) {
   const cached = cacheGet(ck);
   if (cached) {
     const out = cloneRow(cached);
-    out.prefix = Array.isArray(cached.prefix) ? [...cached.prefix] : parseJSON(cached.prefix, ['.', '/', '#']);
+    out.prefix = Array.isArray(cached.prefix) ? [...cached.prefix] : parseJSON(cached.prefix, PREFIXES);
     return out;
   }
   let row = stmt('SELECT * FROM settings WHERE id = ?').get(id);
@@ -637,7 +836,7 @@ export function getSettings(id) {
     );
     row = stmt('SELECT * FROM settings WHERE id = ?').get(id);
   }
-  row.prefix = parseJSON(row.prefix, ['.', '/', '#']);
+  row.prefix = parseJSON(row.prefix, PREFIXES);
   cacheSet(ck, row);
   const out = cloneRow(row);
   out.prefix = [...row.prefix];
@@ -824,11 +1023,244 @@ export function mergeLidUser(lid, jid) {
   }
 }
 
+function migrateChatUsersLid(lid, jid) {
+  const keys = new Set([lid]);
+  const lidRow = stmt('SELECT id, internalId FROM users WHERE lid = ?').get(lid);
+  if (lidRow?.id && lidRow.id !== jid) keys.add(lidRow.id);
+  if (lidRow?.internalId) keys.add(lidRow.internalId);
+  for (const key of keys) {
+    const rows = stmt('SELECT chat_id FROM chat_users WHERE user_id = ?').all(key);
+    for (const { chat_id } of rows) {
+      const dest = stmt('SELECT 1 FROM chat_users WHERE chat_id = ? AND user_id = ?').get(chat_id, jid);
+      if (dest) {
+        stmt('DELETE FROM chat_users WHERE chat_id = ? AND user_id = ?').run(chat_id, key);
+      } else {
+        stmt('UPDATE chat_users SET user_id = ? WHERE chat_id = ? AND user_id = ?').run(jid, chat_id, key);
+      }
+      cacheDel(`cu:${chat_id}:${key}`);
+      cacheDel(`cu:${chat_id}:${jid}`);
+    }
+  }
+}
+
 export function linkLidUser(lid, jid) {
   if (!lid || !jid || !String(lid).endsWith('@lid') || String(jid).endsWith('@lid')) return;
   linkLid(lid, jid);
   mergeLidUser(lid, jid);
+  invalidateLidCache(lid);
+  migrateUserLidToReal(lid, jid);
+  migrateChatUsersLid(lid, jid);
+  ensureUserInternalMeta(jid, lid, countryCodeFromJid(jid));
 }
+
+
+function internalIdFor(jid) {
+  if (!jid) return '';
+  const clean = cleanJidLocal(jid);
+  const num = jidToNumberLocal(clean);
+  if (!num) return '';
+  const cc = countryCodeFromJid(clean);
+  const hash = hashUserId(num);
+  return `USER-${hash}-${cc}`;
+}
+
+function hashUserId(num) {
+  let h = 0;
+  for (let i = 0; i < num.length; i++) {
+    h = ((h << 5) - h) + num.charCodeAt(i);
+    h = h & 0xffffffff;
+  }
+  h ^= num.length * 0x9e3779b1;
+  h = (h >>> 0) % 1_000_000;
+  return String(h).padStart(6, '0');
+}
+
+function isInternalIdPattern(id) {
+  if (!id || typeof id !== 'string') return false;
+  if (!id.startsWith('USER-')) return false;
+  const rest = id.slice(5);
+  if (rest.length !== 8) return false;
+  const numPart = rest.slice(0, 6);
+  const ccPart = rest.slice(6);
+  if (!/^\d{6}$/.test(numPart)) return false;
+  if (!/^[A-Z]{2}$/.test(ccPart)) return false;
+  return true;
+}
+
+function getUserByPhoneOrLid(key) {
+  if (!key) return null;
+  const ck = `u:b:${key}`;
+  const cached = cacheGet(ck);
+  if (cached) return cloneRow(cached);
+
+  const keyIsInternalId = isInternalIdPattern(key);
+
+  let row = stmt('SELECT * FROM users WHERE id = ?').get(key);
+  if (row) {
+    cacheSet(ck, row);
+    return cloneRow(row);
+  }
+
+  const byInternal = stmt('SELECT * FROM users WHERE internalId = ?').get(key);
+  if (byInternal) {
+    cacheSet(ck, byInternal);
+    return cloneRow(byInternal);
+  }
+
+  if (!keyIsInternalId) {
+    const lidRow = stmt('SELECT * FROM users WHERE lid = ?').get(key);
+    if (lidRow) {
+      cacheSet(ck, lidRow);
+      return cloneRow(lidRow);
+    }
+
+    const phoneRow = stmt('SELECT * FROM users WHERE id = ?').get(`${key}@s.whatsapp.net`);
+    if (phoneRow) {
+      cacheSet(ck, phoneRow);
+      return cloneRow(phoneRow);
+    }
+  }
+
+  return null;
+}
+
+function ensureUserInternalMeta(id, lid, country) {
+  const internalId = internalIdFor(id) || internalIdFor(lid) || '';
+  if (!internalId) return;
+  getUser(id || lid);
+  const cur = stmt('SELECT id, internalId, lid, country FROM users WHERE id = ?').get(id || lid);
+  if (!cur) return;
+  const needs = [];
+  if (internalId && cur.internalId !== internalId) needs.push(['internalId', internalId]);
+  if (!cur.lid && lid) needs.push(['lid', lid]);
+  if (country && country !== 'XX' && cur.country !== country) needs.push(['country', country]);
+  else if (!cur.country) needs.push(['country', country]);
+  if (needs.length) {
+    for (const [f, v] of needs) {
+      stmt(`UPDATE users SET "${f}" = ? WHERE id = ?`).run(v, cur.id);
+    }
+    cacheDel(`u:${cur.id}`);
+    cacheDel('u:b:');
+    cacheSet(`u:${cur.id}`, stmt('SELECT * FROM users WHERE id = ?').get(cur.id));
+  }
+}
+
+export function getUserByLid(lid) {
+  if (!lid || !isLidJidLocal(lid)) return null;
+  const clean = cleanJidLocal(lid);
+  return getUserByPhoneOrLid(clean);
+}
+
+export function setUserInternalMeta(userId, lid, country) {
+  getUser(userId);
+  ensureUserInternalMeta(userId, lid, country);
+}
+
+export function migrateUserLidToReal(lidJid, realJid) {
+  if (!isLidJidLocal(lidJid) || !isPhoneJidLocal(realJid)) return;
+  const lidClean = cleanJidLocal(lidJid);
+  const realClean = cleanJidLocal(realJid);
+  if (lidClean === realClean) return;
+
+  const lidUser = getUserByPhoneOrLid(lidClean);
+  if (!lidUser) return;
+
+  const lidInternal = lidUser.internalId || internalIdFor(lidClean) || '';
+  const realInternal = internalIdFor(realClean) || '';
+  const realId = realClean;
+  let realUser = getUser(realId);
+  if (!realUser) {
+    const byInternal = realInternal ? getUser(realInternal) : null;
+    if (!byInternal) return;
+    realUser = byInternal;
+  }
+
+  const realIsFresh = !realUser.name && realUser.exp === 0 && realUser.level === 0 && realUser.usedcommands === 0;
+  const lidHasData = lidUser.exp > 0 || lidUser.level > 0 || lidUser.usedcommands > 0 || lidUser.name;
+
+  if (lidHasData && realIsFresh && lidInternal && realInternal) {
+    stmt('UPDATE users SET name = ?, exp = ?, level = ?, usedcommands = ?, pasatiempo = ?, description = ?, marry = ?, genre = ?, birth = ?, streak = ?, lastDailyGlobal = ?, claimMessage = ?, favourite = ?, metadatos = ?, lid = ?, country = ?, internalId = ? WHERE id = ?').run(
+      lidUser.name || realUser.name,
+      lidUser.exp || 0,
+      lidUser.level || 0,
+      lidUser.usedcommands || 0,
+      lidUser.pasatiempo,
+      lidUser.description,
+      lidUser.marry,
+      lidUser.genre,
+      lidUser.birth,
+      lidUser.streak,
+      lidUser.lastDailyGlobal,
+      lidUser.claimMessage,
+      lidUser.favourite,
+      lidUser.metadatos,
+      lidUser.lid || lidClean,
+      countryCodeFromJid(realClean),
+      realInternal,
+      realUser.id,
+    );
+    stmt('UPDATE users SET metadatos = ? WHERE id = ?').run(
+      JSON.stringify({ mergedTo: realUser.id, at: Date.now() }),
+      lidUser.id,
+    );
+    cacheDel(`u:${lidUser.id}`);
+    cacheDel(`u:${realUser.id}`);
+    cacheDel(`u:b:${lidClean}`);
+    cacheDel(`u:b:${realClean}`);
+  }
+
+  if (lidInternal && realInternal) {
+    const cur = stmt('SELECT internalId, lid, country FROM users WHERE id = ?').get(realUser.id);
+    if (cur) {
+      if (!cur.internalId || cur.internalId !== realInternal) {
+        stmt('UPDATE users SET internalId = ? WHERE id = ?').run(realInternal, realUser.id);
+      }
+      if (!cur.lid || cur.lid !== lidClean) {
+        stmt('UPDATE users SET lid = ? WHERE id = ?').run(lidClean, realUser.id);
+      }
+      const cc = countryCodeFromJid(realClean);
+      if (!cur.country || cur.country !== cc) {
+        stmt('UPDATE users SET country = ? WHERE id = ?').run(cc, realUser.id);
+      }
+      cacheDel(`u:${realUser.id}`);
+      cacheDel(`u:b:${realClean}`);
+      cacheDel(`u:b:${lidClean}`);
+    }
+  }
+
+  linkLid(lidClean, realClean);
+  invalidateLidCache(lidClean);
+}
+
+const LID_CACHE_TTL = 60_000;
+const lidToJidCache = new Map();
+
+function invalidateLidCache(lid) {
+  const c = cleanJidLocal(lid || '');
+  if (c) lidToJidCache.delete(c);
+}
+
+function clearLidCache() {
+  lidToJidCache.clear();
+}
+
+function lidJidToRealJid(lidJid) {
+  if (!isLidJidLocal(lidJid)) return cleanJidLocal(lidJid) || '';
+  const clean = cleanJidLocal(lidJid);
+  const cached = lidToJidCache.get(clean);
+  if (cached && Date.now() - cached.at < LID_CACHE_TTL) {
+    if (cached.jid && isPhoneJidLocal(cached.jid)) return cached.jid;
+  }
+  const dbJid = findJidByLid(clean);
+  if (dbJid && isPhoneJidLocal(dbJid)) {
+    lidToJidCache.set(clean, { jid: dbJid, at: Date.now() });
+    return dbJid;
+  }
+  return '';
+}
+
+export { lidToJidCache, invalidateLidCache, clearLidCache, lidJidToRealJid, cleanJidLocal, isLidJidLocal, isPhoneJidLocal, jidToNumberLocal };
+export { cleanJidLocal as cleanJidForTest };
 
 const api = {
   initDB,
@@ -840,6 +1272,8 @@ const api = {
   patchUser,
   getChat,
   setChat,
+  isBotOff,
+  setBotOff,
   getChatUser,
   setChatUser,
   patchChatUser,
@@ -857,8 +1291,19 @@ const api = {
   findLidByJid,
   linkLidUser,
   mergeLidUser,
+  setUserInternalMeta,
+  getUserByLid,
   getStickersPack,
   setStickersPack,
+  getSub,
+  getSubs,
+  saveSub,
+  removeSub,
+  setSubRole,
+  setPrincipalSub,
+  demotePrincipal,
+  syncSubs,
+  migrateUserLidToReal,
+  countryCodeFromJid,
 };
-
 export default api;
